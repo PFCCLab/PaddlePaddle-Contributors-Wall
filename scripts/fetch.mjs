@@ -147,6 +147,31 @@ const IDS = join(CACHE, "identities.json");
 const ids = existsSync(IDS) ? JSON.parse(readFileSync(IDS, "utf8")) : { email: {}, user: {} };
 const noreply = (e) => { const m = e.match(/^(?:\d+\+)?([^@]+)@users\.noreply\.github\.com$/); return m ? m[1] : null; };
 
+// Every login already cached is asked about again: an account renamed since
+// the last run no longer answers to its old login. A noreply login that is
+// gone is marked so (resolve.mjs follows the account number inside the
+// address to its new name); an email whose login is gone is looked up afresh
+// below, and GitHub answers with the current login.
+{
+  const known = new Set(Object.values(ids.email).filter(Boolean));
+  for (const c of commits) for (const a of c.authors) { const l = noreply(a.email); if (l) known.add(l); }
+  const all = [...known];
+  const gone = new Set();
+  for (let i = 0; i < all.length; i += 80) {
+    const chunk = all.slice(i, i + 80);
+    const data = await gql("query {" + chunk.map((l, j) => ` u${j}: user(login: ${JSON.stringify(l)}) { login name avatarUrl }`).join("") + " }");
+    if (!data) continue;
+    chunk.forEach((l, j) => {
+      const u = data[`u${j}`];
+      if (u) ids.user[l] = { name: u.name || null, avatar: u.avatarUrl || null, login: u.login };
+      else { ids.user[l] = { name: null, avatar: null, gone: true }; gone.add(l); }
+    });
+    process.stdout.write(`\rrechecked ${Math.min(i + 80, all.length)}/${all.length}`);
+  }
+  if (all.length) console.log(`\n${gone.size} cached logins no longer exist`);
+  for (const [e, l] of Object.entries(ids.email)) if (l && gone.has(l)) delete ids.email[e];
+}
+
 // one sample commit per unknown email: GitHub says which account it belongs to
 const sample = new Map();
 for (const c of commits) for (const a of c.authors) {

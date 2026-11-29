@@ -123,26 +123,39 @@ const ALIASES = existsSync(ALIAS_FILE) ? JSON.parse(readFileSync(ALIAS_FILE, "ut
 for (const a of Object.values(ALIASES)) if (!a.conflict && !D.users[a.login]) D.users[a.login] = { name: a.name, avatar: a.avatar };
 const loginOf = (login, email) => (ALIASES[email] && !ALIASES[email].conflict ? ALIASES[email].login : login);
 
-// names someone with an account also commits under are theirs
+// An author git could not tie to an account joins one when their name is
+// that account's login, or a name the account itself commits under or shows
+// on its profile, provided the name is distinctive (six letters or more) and
+// points at that one account alone. Short, common names ("Zhang", "jc") never
+// link by name: two people can share them. resolve.mjs links the rest on
+// evidence.
+// six letters, or three Chinese characters (a full name, not a surname)
+const distinct = (k) => k.length >= 6 || (k.length >= 3 && /^[\u3400-\u9fff]+$/.test(k));
+const loginKey = new Map(); // a login is unique on GitHub: an exact match wins outright
 const aliasOf = new Map();
 const alias = (k, login) => { if (!k) return; if (!aliasOf.has(k)) aliasOf.set(k, new Set()); aliasOf.get(k).add(login); };
 for (const [, , , , authors] of D.commits) for (const [was, name, email] of authors) {
   const login = loginOf(was, email);
   if (!login || BOT.test(login)) continue;
-  alias(norm(login), login);
-  if (was) alias(norm(was), login); // a renamed account still answers to its old login
-  alias(norm(name), login);
+  loginKey.set(norm(login), login);
+  if (was && !loginKey.has(norm(was))) loginKey.set(norm(was), login); // a renamed account still answers to its old login
+  const nm = (name || "").includes("@") ? name.split("@")[0] : name;
+  if (distinct(norm(nm))) alias(norm(nm), login);
   const u = D.users[login];
-  if (u && u.name) alias(norm(u.name), login);
+  if (u && u.name && distinct(norm(u.name))) alias(norm(u.name), login);
 }
 function resolve([login, name, email]) {
   login = loginOf(login, email);
   if (login) return BOT.test(login) ? null : { key: login.toLowerCase(), login, linked: true };
   if (!name || BOT.test(name) || JUNK_NAME.test(name.trim()) || JUNK_MAIL.test(email || "")) return null;
-  const al = aliasOf.get(norm(name));
-  if (al && al.size === 1) { const l = [...al][0]; return { key: l.toLowerCase(), login: l, linked: true }; }
   const n = name.includes("@") ? name.split("@")[0] : name.trim();
-  return { key: "~" + norm(n), login: n, linked: false };
+  const exact = norm(n).length >= 3 ? loginKey.get(norm(n)) : null;
+  if (exact) return { key: exact.toLowerCase(), login: exact, linked: true };
+  const al = aliasOf.get(norm(n));
+  if (al && al.size === 1) { const l = [...al][0]; return { key: l.toLowerCase(), login: l, linked: true }; }
+  // the rest stay unlinked: a distinctive name is one person across their
+  // addresses; a short or common one stays apart per address
+  return { key: distinct(norm(n)) ? "~" + norm(n) : `~${norm(n)}:${(email || "").toLowerCase()}`, login: n, linked: false };
 }
 
 // Paddle's public history opens on 2016-08-29; anything older is a third-party
@@ -220,8 +233,11 @@ const list = [...people.values()].map((p) => {
 const EMAIL = /([A-Za-z0-9._%+-]+)@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
 const parsePR0 = (s) => { const m = s.match(/\s*\(#(\d+)\)\s*$/) || s.match(/\s*#(\d+)\s*$/); return m ? [s.slice(0, m.index).trim(), Number(m[1])] : [s.trim(), null]; };
 const parsePR = (s) => { const [t, pr] = parsePR0(s); return [t.replace(EMAIL, "$1@…"), pr]; };
+// each card's commits.txt, kept by card (ids can still change below)
 const manifests = new Map();
+// an island's size counts each commit once, co-authored or not
 const repoTotals = new Map();
+for (const c of D.commits) if (counted(c)) { const ri = repoIndex.get(c[0]); repoTotals.set(ri, (repoTotals.get(ri) || 0) + 1); }
 const cards = list.map((p, i) => {
   const ports = new Map();
   const seaCount = {};
@@ -251,7 +267,6 @@ const cards = list.map((p, i) => {
   const gitName = [...p.names.entries()].sort((a, b) => b[1] - a[1])[0][0];
   const role = roleOf(seaCount, p.commits.length);
   const portList = [...ports.values()].sort((a, b) => b[1] - a[1] || a[2] - b[2]);
-  for (const [ri, n] of portList) repoTotals.set(ri, (repoTotals.get(ri) || 0) + n);
   // hackathons first, by season (unnumbered last), then campaigns by size
   const evList = [...ev.values()].sort((a, b) => (a.k === "hackathon" ? 0 : 1) - (b.k === "hackathon" ? 0 : 1) || (a.k === "hackathon" ? (a.s || 99) - (b.s || 99) : b.n - a.n));
   const pic = u.avatar ? u.avatar.replace(/([?&])s=\d+/, "$1").replace(/[?&]$/, "") + (u.avatar.includes("?") ? "&" : "?") + "s=240"
@@ -260,7 +275,7 @@ const cards = list.map((p, i) => {
     id,
     login: p.login,
     gh: p.linked ? 1 : 0,
-    name: (u.name || gitName || p.login).trim(),
+    name: ((u.name || "").replace(EMAIL, "$1").trim() || gitName || p.login).trim(),
     no: i + 1,
     pic,
     role,
@@ -280,15 +295,16 @@ const cards = list.map((p, i) => {
     const [t, pr] = parsePR(c.subject);
     return c.ev ? [c.ri, c.at, t, pr, c.oid.slice(0, 10), c.ev] : [c.ri, c.at, t, pr, c.oid.slice(0, 10)];
   });
-  manifests.set(id, manifest);
+  manifests.set(card, manifest);
   return card;
 });
-// two unlinked people can slug alike; the later one takes a suffix
+// ids are addresses (/c/<id>/): a GitHub account always keeps its login, and
+// an unlinked name that slugs the same takes a suffix, in boarding order
 const ids = new Map();
-for (const c of cards) {
+for (const c of [...cards].sort((a, b) => b.gh - a.gh || a.no - b.no)) {
   let id = c.id, k = 2;
   while (ids.has(id)) id = `${c.id}-${k++}`;
-  if (id !== c.id) { manifests.set(id, manifests.get(c.id)); c.id = id; }
+  c.id = id;
   ids.set(id, c);
 }
 console.log(`${cards.length} cards, ${cards.filter((c) => !c.gh).length} without a GitHub account`);
@@ -669,9 +685,12 @@ ${foot()}
 `;
 }
 
+// the site's root path when it is known at build time (a GitHub Pages project
+// site lives under /<repo>/; the workflow passes it in), else worked out in
+// the browser
+const SITE_BASE = process.env.SITE_BASE ? process.env.SITE_BASE.replace(/\/?$/, "/") : "";
 function notFoundPage() {
-  // Pages serves this for a missing path at any depth, so the way home is
-  // worked out at run time from the address
+  // Pages serves this for a missing path at any depth
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -687,7 +706,7 @@ function notFoundPage() {
   <p>也许地址拼错了，也许 TA 还在来的路上。</p>
   <p><a id="home" href="/">回到贡献者首页</a></p>
 </main>
-<script>(()=>{const p=location.pathname,i=p.indexOf("/c/");document.getElementById("home").href=i>=0?p.slice(0,i+1):"/";})();</script>
+<script>(()=>{const base=${JSON.stringify(SITE_BASE)};const p=location.pathname,i=p.indexOf("/c/");document.getElementById("home").href=base||(i>=0?p.slice(0,i+1):"/");})();</script>
 </body>
 </html>
 `;
@@ -703,7 +722,7 @@ for (const c of cards) {
   const dir = join(OUT, "c", c.id);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "index.html"), cardPage(c));
-  writeFileSync(join(dir, "commits.txt"), manifests.get(c.id));
+  writeFileSync(join(dir, "commits.txt"), manifests.get(c));
 }
 const roster = cards.map((c) => [c.id, c.login, c.gh, c.name, c.no, c.pic, c.role.zh, c.role.en, c.role.key, c.c, c.since, c.last, c.ports.slice(0, 3).map((p) => p[0]), c.ports.map((p) => p[0])]);
 writeFileSync(join(OUT, "data", "roster.json"), JSON.stringify(roster));

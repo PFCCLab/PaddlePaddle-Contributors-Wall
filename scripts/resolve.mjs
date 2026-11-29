@@ -342,21 +342,24 @@ const nameCands = emails.filter((e) => !out[e]).map((e) => {
 }).filter(([, ls]) => ls.length === 1).map(([e, ls]) => [e, ls[0]]);
 // answers kept in prs.json under "@login": [login as GitHub spells it, or
 // null when nobody has it; repositories they opened issues or PRs in]
-const nameLogins = [...new Set(nameCands.map(([, l]) => l))].filter((l) => !(`@${l}` in prs));
+// (the "@@" keys hold repository keys from both organisations; the older "@"
+// ones held PaddlePaddle names only and are asked again)
+const nameLogins = [...new Set(nameCands.map(([, l]) => l))].filter((l) => !(`@@${l}` in prs));
+const keyOfRepo = (nwo) => (nwo.startsWith(`${ORG}/`) ? nwo.slice(ORG.length + 1) : nwo);
 // search is slow on GitHub's side: a few logins per query keep it from timing out
 for (let i = 0; i < nameLogins.length; i += 4) {
   const chunk = nameLogins.slice(i, i + 4);
   const q = "query {" + chunk.map((l, j) => ` u${j}: user(login: ${JSON.stringify(l)}) { login }` +
-    ` s${j}: search(query: ${JSON.stringify(`org:${ORG} author:${l}`)}, type: ISSUE, first: 30) { issueCount nodes { ... on Issue { repository { name } } ... on PullRequest { repository { name } } } }`).join("") + " }";
+    ` s${j}: search(query: ${JSON.stringify(`org:${ORG} org:PFCCLab author:${l}`)}, type: ISSUE, first: 30) { issueCount nodes { ... on Issue { repository { nameWithOwner } } ... on PullRequest { repository { nameWithOwner } } } }`).join("") + " }";
   const data = await gql(q);
   chunk.forEach((l, j) => {
     const u = data?.[`u${j}`];
-    prs[`@${l}`] = [u?.login || null, [...new Set((data?.[`s${j}`]?.nodes || []).map((x) => x.repository?.name).filter(Boolean))]];
+    prs[`@@${l}`] = [u?.login || null, [...new Set((data?.[`s${j}`]?.nodes || []).map((x) => x.repository?.nameWithOwner).filter(Boolean).map(keyOfRepo))]];
   });
 }
 if (nameLogins.length) writeFileSync(PRS, JSON.stringify(prs));
 for (const [e, l] of nameCands) {
-  const [login, repos] = prs[`@${l}`];
+  const [login, repos] = prs[`@@${l}`];
   if (!login) continue;
   const u = { login, repos: new Set(repos) };
   const linked = linkedLogins.has(l);

@@ -50,9 +50,13 @@ jobs:
         run: node scripts/fetch.mjs ~/paddle-src
       - name: Tie unlinked authors to their accounts
         run: node scripts/resolve.mjs ~/paddle-src
+      # first, for the site's root path (/<repo>/ on a project site)
+      - id: pages
+        uses: actions/configure-pages@v6
       - name: Build
         run: node scripts/build.mjs
-      - uses: actions/configure-pages@v6
+        env:
+          SITE_BASE: ${{ steps.pages.outputs.base_path }}/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
