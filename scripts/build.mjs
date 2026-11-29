@@ -1,0 +1,679 @@
+// Build the site from .cache/data.json (scripts/fetch.mjs) and
+// .cache/aliases.json (scripts/resolve.mjs) into dist/: one crew card per
+// person who has landed a commit in the PaddlePaddle or PFCCLab organisations
+// (dist/c/<id>/), the wall and roster (dist/index.html), the shared sea chart
+// every card is drawn on (dist/data/chart.json), and assets/ copied as is.
+//
+//   node scripts/build.mjs
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync, statSync, cpSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const OUT = join(ROOT, "dist");
+const ASSETS = join(ROOT, "assets");
+const D = JSON.parse(readFileSync(join(ROOT, ".cache", "data.json"), "utf8"));
+// a repository is known by its key: the bare name in PaddlePaddle ("Paddle"),
+// "Org/Name" elsewhere ("PFCCLab/Starter"); commits already carry that key
+for (const r of D.repos) { r.short = r.name; r.name = r.key || r.name; r.org = r.org || "PaddlePaddle"; }
+const GH = "https://github.com/PaddlePaddle";
+const sha256 = (s) => createHash("sha256").update(s).digest("hex");
+
+// --------------------------------------------------------------------- seas
+// Every repository is an island; related ones share a sea. The chart is the
+// same on every card, so a card shows where its owner went on a map that
+// everyone else's card shares.
+const SEAS = {
+  core:    { zh: "框架主岛", en: "Core",              role: ["框架舵手", "Framework Helmsman"] },
+  vision:  { zh: "视觉海",   en: "Vision",            role: ["视觉瞭望手", "Vision Lookout"] },
+  nlp:     { zh: "语言海",   en: "Language & LLM",    role: ["语言信号手", "Language Signalman"] },
+  speech:  { zh: "声学湾",   en: "Speech",            role: ["声呐手", "Sonar Operator"] },
+  deploy:  { zh: "部署港",   en: "Deployment",        role: ["引航员", "Harbor Pilot"] },
+  science: { zh: "科学深海", en: "Science",           role: ["深海测绘员", "Deep-sea Surveyor"] },
+  rec:     { zh: "推荐与图", en: "Recsys & Graph",    role: ["制图师", "Cartographer"] },
+  tools:   { zh: "工具岛链", en: "Tools",             role: ["造船匠", "Shipwright"] },
+  rl:      { zh: "强化学习", en: "RL & Robotics",     role: ["调帆手", "Sail Trimmer"] },
+  docs:    { zh: "文档与社区", en: "Docs & Community", role: ["航志官", "Logkeeper"] },
+  infra:   { zh: "测试与 CI", en: "Test & CI",        role: ["轮机手", "Engineer"] },
+  pfcc:    { zh: "PFCC 群岛", en: "PFCC Lab",         role: ["水手长", "Boatswain"] },
+};
+const CAPTAIN = ["远洋船长", "Ocean Captain"];
+const SEA_OF = {
+  core: "Paddle CINN PaddleSOT hapi PaddleCustomDevice Paddle-iluvatar Paddle-Metax paddle_musa HALOps FlashMask PaddleAPEX PaDiff GraphNet PassNet TST any paddle_upgrade_tool",
+  vision: "PaddleOCR PaddleDetection PaddleClas PaddleSeg PaddleVideo PaddleGAN PaddleYOLO Paddle3D PaddleRS PaddleDepth VIMER PASSL PLSC FlyCV VisionTools PaddleSports EasyData",
+  nlp: "PaddleNLP PaddleFormers ERNIE ERNIE-SDK PaddleMIX PaddleFleetX RocketQA Knover PALM VHA",
+  speech: "PaddleSpeech Parakeet",
+  deploy: "Paddle-Lite FastDeploy Serving Paddle2ONNX X2Paddle Paddle.js Paddle-Lite-Demo Paddle-Inference-Demo Anakin Mobile LiteKit PaddleCloud PaddleFlow",
+  science: "PaddleScience PaddleHelix Quantum PaddleSpatial PaddleCFD PaddleMaterials PaddleTS",
+  rec: "PaddleRec PGL ElasticCTR PaddleFL PaddleDTX",
+  tools: "VisualDL PaddleSlim InterpretDL TrustAI PaddleSleeve PaddleHub PaddleX PaConvert epep PaddleTransfer",
+  rl: "PARL MetaGym XWorld PaddleRobotics PaddleCraft AutoDL",
+  docs: "docs book community awesome-DeepLearning models Research Contrib Tech-Articles talks examples tape",
+  infra: "PaddleTest benchmark paddle-ce-latest-kpis continuous_integration continuous_evaluation Paddle-bot Perf Athena PaddleSecurityTest",
+};
+const seaOf = new Map();
+// every PFCCLab repository lies in its own archipelago
+const seaFor = (name) => seaOf.get(name) || (name.startsWith("PFCCLab/") ? "pfcc" : "tools");
+for (const [k, v] of Object.entries(SEA_OF)) for (const r of v.split(" ")) seaOf.set(r, k);
+
+// ------------------------------------------------------------------- events
+// Community events and framework-wide campaigns leave a tag in the commit
+// subject ("【Hackathon 5th No.39】", "[PIR]", "[Docathon]"). Each becomes a
+// stamp on the back of the card.
+const ORD = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
+// The first Paddle Hackathon (autumn 2021) had no number in its tags; any
+// unnumbered entry from before February 2022 belongs to it. A file name like
+// hackathon_cn.md is docs upkeep, not an entry.
+const SEASON1_END = Date.UTC(2022, 1, 1) / 1000;
+function hackathon(s, at) {
+  if (!/[【\[]\s*(?:paddle(?:paddle)?\s*)?hackathon|hackathon\s*(?:\d|no\.|season|第)|黑客松/i.test(s)) return null;
+  let m = s.match(/hackathon[\s_]*(?:season[\s_]*)?(\d{1,2})(?:st|nd|rd|th)?\b/i) || s.match(/第\s*([一二三四五六七八九十\d]+)\s*期/);
+  let season = m ? (ORD[m[1]] || Number(m[1])) : 0;
+  if (season > 20) season = 0;
+  if (!season && at < SEASON1_END) season = 1;
+  const no = s.match(/no\.?\s*([\d.\-]+)/i);
+  return { season, no: no ? no[1].replace(/[.\-]+$/, "") : null };
+}
+const CAMPAIGNS = [
+  ["docathon", /docathon/i, "Docathon", "文档黑客松"],
+  ["qihang", /(?!)/, "Qihang Camp", "启航计划"],
+  ["huhang", /(?!)/, "Huhang Camp", "护航计划"],
+  ["happy", /快乐开源|happy\s*open\s*source/i, "Happy OSS", "快乐开源"],
+  ["swe", /swe-paddle/i, "SWE-Paddle", "SWE-Paddle"],
+  ["pir", /[\[【]\s*(pir|new\s*ir|newir|ir)\s*[\]】]/i, "PIR", "新 IR 专项"],
+  ["cinn", /[\[【]\s*cinn\s*[\]】]/i, "CINN", "编译器专项"],
+  ["phi", /[\[【]\s*(phi|pten)\s*[\]】]/i, "PHI", "算子库专项"],
+  ["prim", /[\[【]\s*prim\s*[\]】]/i, "Prim", "组合算子专项"],
+  ["sot", /[\[【]\s*sot\s*[\]】]/i, "SOT", "动转静 SOT"],
+  ["dy2st", /[\[【]\s*dy2st(at)?\s*[\]】]/i, "Dy2St", "动转静专项"],
+  ["zerodim", /[\[【]\s*zero-?dim\s*[\]】]/i, "Zero-Dim", "0 维 Tensor"],
+  ["typing", /[\[【]\s*typing\s*[\]】]/i, "Typing", "类型标注"],
+  ["codestyle", /[\[【]\s*(codestyle|typos|xdoctest|clang-tidy|ruff|docformat)\b/i, "CodeStyle", "代码风格"],
+  ["kernel", /cuda\s*kernel\s*no/i, "CUDA Kernel", "CUDA 算子"],
+  ["symbolic", /infer\s*symbolic\s*shape/i, "Symbolic Shape", "符号推导"],
+  ["fluid", /fluid_ops|remove\s*fluid|去\s*fluid/i, "Fluid Exit", "退场 Fluid"],
+  ["autoparallel", /[\[【]\s*auto\s*-?parallel\s*[\]】]/i, "Auto Parallel", "自动并行"],
+  ["hardware", /[\[【]\s*(xpu|npu|mlu|customdevice|metax|iluvatar|intel_hpu|rocm|dcu|gcu|ipu)\s*[\]】]/i, "Hardware", "硬件适配"],
+];
+const CAMP_REPO = { "PFCCLab/Starter": "qihang", "PFCCLab/Camp": "huhang" };
+function events(s, at, repo) {
+  const out = [];
+  if (CAMP_REPO[repo]) out.push([CAMP_REPO[repo], null]);
+  const h = hackathon(s, at);
+  if (h) out.push(["hackathon", h]);
+  for (const [k, re] of CAMPAIGNS) if (re.test(s)) out.push([k, null]);
+  return out;
+}
+
+// ------------------------------------------------------------------- people
+const BOT = /(\[bot\]$|^dependabot|^github-actions|^renovate|^paddle-?bot|^paddlepaddle-?bot|^paddle-?ci|^paddleci|^copilot|^claude$|^devin-ai|^cursoragent|^codex|^pre-commit-ci|^mergify|^imgbot|^allcontributors|^web-flow|^actions-user|^gitter-badger|^greenkeeper|^snyk-bot|^deepsource)/i;
+const JUNK_NAME = /^(root|admin|administrator|ubuntu|user|unknown|test|tester|your name|yourname|name|localhost|paddle|paddlepaddle|github|git|work|default|dev|developer|nobody|none|null)$/i;
+const JUNK_MAIL = /(example\.com|localhost|\.local$|\.localdomain$|noreply@anthropic|\[bot\]|^bot@|@none$|@.*\.lan$)/i;
+const norm = (s) => (s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+const slug = (s) => s.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "x";
+
+// An email GitHub could not tie to an account (a work address never added to
+// a profile) is tied by scripts/resolve.mjs to whoever opened the pull
+// requests its commits came in with, and a noreply address of a renamed
+// account to its login now; from here on either counts as linked. Split
+// votes are kept in the file for inspection, never used.
+const ALIAS_FILE = join(ROOT, ".cache", "aliases.json");
+const ALIASES = existsSync(ALIAS_FILE) ? JSON.parse(readFileSync(ALIAS_FILE, "utf8")) : {};
+for (const a of Object.values(ALIASES)) if (!a.conflict && !D.users[a.login]) D.users[a.login] = { name: a.name, avatar: a.avatar };
+const loginOf = (login, email) => (ALIASES[email] && !ALIASES[email].conflict ? ALIASES[email].login : login);
+
+// names someone with an account also commits under are theirs
+const aliasOf = new Map();
+const alias = (k, login) => { if (!k) return; if (!aliasOf.has(k)) aliasOf.set(k, new Set()); aliasOf.get(k).add(login); };
+for (const [, , , , authors] of D.commits) for (const [was, name, email] of authors) {
+  const login = loginOf(was, email);
+  if (!login || BOT.test(login)) continue;
+  alias(norm(login), login);
+  if (was) alias(norm(was), login); // a renamed account still answers to its old login
+  alias(norm(name), login);
+  const u = D.users[login];
+  if (u && u.name) alias(norm(u.name), login);
+}
+function resolve([login, name, email]) {
+  login = loginOf(login, email);
+  if (login) return BOT.test(login) ? null : { key: login.toLowerCase(), login, linked: true };
+  if (!name || BOT.test(name) || JUNK_NAME.test(name.trim()) || JUNK_MAIL.test(email || "")) return null;
+  const al = aliasOf.get(norm(name));
+  if (al && al.size === 1) { const l = [...al][0]; return { key: l.toLowerCase(), login: l, linked: true }; }
+  const n = name.includes("@") ? name.split("@")[0] : name.trim();
+  return { key: "~" + norm(n), login: n, linked: false };
+}
+
+// Paddle's public history opens on 2016-08-29; anything older is a third-party
+// history imported along with vendored code (the "any" repository is one), not
+// work done in PaddlePaddle
+const EPOCH = Date.UTC(2016, 7, 29) / 1000;
+const IMPORTED = new Set(["any"]);
+const repoIndex = new Map(D.repos.map((r, i) => [r.name, i]));
+const cutoff = new Map();
+{
+  const tot = new Map(), before = new Map(), first = new Map();
+  for (const r of D.repos) r.createdAt = Date.parse(r.created) / 1000;
+  const byName = new Map(D.repos.map((r) => [r.name, r]));
+  for (const [repo, , at] of D.commits) {
+    const r = byName.get(repo); if (!r || r.org === "PaddlePaddle") continue;
+    tot.set(repo, (tot.get(repo) || 0) + 1);
+    first.set(repo, Math.min(first.get(repo) ?? at, at));
+    if (at < r.createdAt - 30 * 86400) before.set(repo, (before.get(repo) || 0) + 1);
+  }
+  for (const [repo, n] of tot) {
+    const r = byName.get(repo), b = before.get(repo) || 0;
+    if (b / n >= 0.5 && first.get(repo) < r.createdAt - 180 * 86400) {
+      cutoff.set(repo, r.createdAt - 7 * 86400);
+      console.log(`  ${repo}: ${b} of ${n} commits came with an imported history; counting from ${r.created.slice(0, 10)}`);
+    }
+  }
+}
+const people = new Map();
+const MONTH = (t) => { const d = new Date(t * 1000); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
+let skipped = 0;
+for (const [repo, oid, at, subject, authors] of D.commits) {
+  const ri = repoIndex.get(repo);
+  if (ri === undefined || IMPORTED.has(repo) || at < EPOCH || at < (cutoff.get(repo) || 0)) continue;
+  const seen = new Set();
+  authors.forEach((a, pos) => {
+    const r = resolve(a);
+    if (!r) { if (pos === 0) skipped++; return; }
+    if (seen.has(r.key)) return;
+    seen.add(r.key);
+    let p = people.get(r.key);
+    if (!p) { p = { key: r.key, login: r.login, linked: r.linked, names: new Map(), commits: [] }; people.set(r.key, p); }
+    // no addresses on the site: a git name that is an email keeps its local part
+    const nm = (a[1] || "").includes("@") ? a[1].split("@")[0] : a[1];
+    p.names.set(nm, (p.names.get(nm) || 0) + 1);
+    p.commits.push({ ri, oid, at, subject });
+  });
+}
+console.log(`${people.size} people (${skipped} commits by bots or placeholder identities left out)`);
+
+// the ecosystem's first month: Paddle went public in August 2016; a handful
+// of imported histories are older, and they fold into that first month
+const FIRST = 2016 * 12 + 7;
+const counted = (c) => !IMPORTED.has(c[0]) && c[2] >= EPOCH && c[2] >= (cutoff.get(c[0]) || 0) && repoIndex.has(c[0]);
+const LAST = D.commits.reduce((m, c) => (counted(c) ? Math.max(m, MONTH(c[2])) : m), 0);
+const MONTHS = LAST - FIRST + 1;
+
+// ------------------------------------------------------------------- titles
+function roleOf(seaCount, total) {
+  const sorted = Object.entries(seaCount).sort((a, b) => b[1] - a[1]);
+  const broad = sorted.filter(([, v]) => v / total >= 0.08).length;
+  const captain = total >= 50 && sorted[0][1] / total < 0.5 && broad >= 4;
+  const tier = total >= 1000 ? ["首席", "Chief "] : total >= 200 ? ["资深", "Senior "] : ["", ""];
+  const [zh, en] = captain ? CAPTAIN : SEAS[sorted[0][0]].role;
+  return { key: captain ? "captain" : sorted[0][0], zh: tier[0] + zh, en: tier[1] + en };
+}
+
+// -------------------------------------------------------------------- cards
+const list = [...people.values()].map((p) => {
+  p.commits.sort((a, b) => a.at - b.at);
+  p.first = p.commits[0].at;
+  return p;
+}).sort((a, b) => a.first - b.first || a.key.localeCompare(b.key));
+
+// emails quoted in commit subjects are masked the same way
+const EMAIL = /([A-Za-z0-9._%+-]+)@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
+const parsePR0 = (s) => { const m = s.match(/\s*\(#(\d+)\)\s*$/) || s.match(/\s*#(\d+)\s*$/); return m ? [s.slice(0, m.index).trim(), Number(m[1])] : [s.trim(), null]; };
+const parsePR = (s) => { const [t, pr] = parsePR0(s); return [t.replace(EMAIL, "$1@…"), pr]; };
+const manifests = new Map();
+const repoTotals = new Map();
+const cards = list.map((p, i) => {
+  const ports = new Map();
+  const seaCount = {};
+  const months = new Map();
+  const ev = new Map();
+  for (const c of p.commits) {
+    let pt = ports.get(c.ri);
+    if (!pt) { pt = [c.ri, 0, c.at, c.at]; ports.set(c.ri, pt); }
+    pt[1]++; pt[3] = c.at;
+    const sea = seaFor(D.repos[c.ri].name);
+    seaCount[sea] = (seaCount[sea] || 0) + 1;
+    const m = Math.max(0, MONTH(c.at) - FIRST);
+    months.set(m, (months.get(m) || 0) + 1);
+    for (const [k, h] of events(c.subject, c.at, D.repos[c.ri].name)) {
+      const key = k === "hackathon" ? `hackathon:${h.season}` : k;
+      let e = ev.get(key);
+      if (!e) { e = { k, s: h ? h.season : 0, n: 0, t: c.at, no: [] }; ev.set(key, e); }
+      e.n++;
+      if (h && h.no && e.no.length < 12 && !e.no.includes(h.no)) e.no.push(h.no);
+      c.ev = c.ev || [];
+      c.ev.push(key);
+    }
+  }
+  const manifest = p.commits.map((c) => `${D.repos[c.ri].name} ${c.oid}`).join("\n") + "\n";
+  const id = p.linked ? p.login.toLowerCase() : slug(p.login);
+  const u = p.linked ? D.users[p.login] || {} : {};
+  const gitName = [...p.names.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  const role = roleOf(seaCount, p.commits.length);
+  const portList = [...ports.values()].sort((a, b) => b[1] - a[1] || a[2] - b[2]);
+  for (const [ri, n] of portList) repoTotals.set(ri, (repoTotals.get(ri) || 0) + n);
+  // hackathons first, by season (unnumbered last), then campaigns by size
+  const evList = [...ev.values()].sort((a, b) => (a.k === "hackathon" ? 0 : 1) - (b.k === "hackathon" ? 0 : 1) || (a.k === "hackathon" ? (a.s || 99) - (b.s || 99) : b.n - a.n));
+  const pic = u.avatar ? u.avatar.replace(/([?&])s=\d+/, "$1").replace(/[?&]$/, "") + (u.avatar.includes("?") ? "&" : "?") + "s=240"
+    : p.linked ? `https://avatars.githubusercontent.com/${encodeURIComponent(p.login)}?s=240` : "";
+  const card = {
+    id,
+    login: p.login,
+    gh: p.linked ? 1 : 0,
+    name: (u.name || gitName || p.login).trim(),
+    no: i + 1,
+    pic,
+    role,
+    c: p.commits.length,
+    since: p.first,
+    last: p.commits[p.commits.length - 1].at,
+    ports: portList,
+    route: [...ports.values()].sort((a, b) => a[2] - b[2]).map((pt) => pt[0]),
+    seas: seaCount,
+    months: [...months.entries()].sort((a, b) => a[0] - b[0]),
+    ev: evList,
+    sum: sha256(manifest),
+  };
+  const f = p.commits[0];
+  card.first = [f.ri, f.at, parsePR(f.subject)[0]];
+  card.lines = p.commits.slice().reverse().map((c) => {
+    const [t, pr] = parsePR(c.subject);
+    return c.ev ? [c.ri, c.at, t, pr, c.oid.slice(0, 10), c.ev] : [c.ri, c.at, t, pr, c.oid.slice(0, 10)];
+  });
+  manifests.set(id, manifest);
+  return card;
+});
+// two unlinked people can slug alike; the later one takes a suffix
+const ids = new Map();
+for (const c of cards) {
+  let id = c.id, k = 2;
+  while (ids.has(id)) id = `${c.id}-${k++}`;
+  if (id !== c.id) { manifests.set(id, manifests.get(c.id)); c.id = id; }
+  ids.set(id, c);
+}
+console.log(`${cards.length} cards, ${cards.filter((c) => !c.gh).length} without a GitHub account`);
+
+// -------------------------------------------------------------------- chart
+// Islands are laid out once, for everyone: each sea has a bearing around the
+// core, and its islands spiral out from the sea's centre, largest first.
+// Sizes follow each repository's total commits (square-root, so Paddle does
+// not drown the rest), then a few rounds of pushing apart.
+const SEA_POS = {
+  core: [0.47, 0.50], vision: [0.20, 0.30], tools: [0.50, 0.13], nlp: [0.80, 0.27],
+  speech: [0.92, 0.55], deploy: [0.76, 0.80], infra: [0.56, 0.86], science: [0.32, 0.85],
+  rl: [0.10, 0.80], rec: [0.08, 0.56], docs: [0.30, 0.56], pfcc: [0.09, 0.13],
+};
+const ASPECT = 1.36; // chart width / height on the card
+function hash(s) { let h = 2166136261; for (const ch of s) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+const isles = D.repos.map((r, i) => ({ i, name: r.name, sea: seaFor(r.name), total: repoTotals.get(i) || 0 }))
+  .filter((r) => r.total > 0);
+const maxT = Math.max(...isles.map((r) => r.total));
+for (const r of isles) r.r = 0.012 + 0.085 * Math.sqrt(r.total / maxT);
+const bySea = {};
+for (const r of isles) (bySea[r.sea] = bySea[r.sea] || []).push(r);
+for (const [sea, rs] of Object.entries(bySea)) {
+  rs.sort((a, b) => b.total - a.total);
+  const [cx, cy] = SEA_POS[sea];
+  rs.forEach((r, k) => {
+    const a = k * 2.39996 + (hash(sea) % 628) / 100;
+    const d = k === 0 ? 0 : 0.03 + 0.034 * Math.sqrt(k);
+    r.x = cx + Math.cos(a) * d / ASPECT * 1.15;
+    r.y = cy + Math.sin(a) * d;
+  });
+}
+for (let it = 0; it < 220; it++) {
+  for (let a = 0; a < isles.length; a++) for (let b = a + 1; b < isles.length; b++) {
+    const A = isles[a], B = isles[b];
+    const dx = (B.x - A.x) * ASPECT, dy = B.y - A.y;
+    const d = Math.hypot(dx, dy) || 1e-6;
+    const want = A.r + B.r + 0.022;
+    if (d < want) {
+      const push = (want - d) / 2, ux = dx / d, uy = dy / d;
+      const wa = B.r / (A.r + B.r), wb = A.r / (A.r + B.r);
+      A.x -= ux * push * wa * 2 / ASPECT; A.y -= uy * push * wa * 2;
+      B.x += ux * push * wb * 2 / ASPECT; B.y += uy * push * wb * 2;
+    }
+  }
+  for (const r of isles) {
+    // a gentle pull home keeps each sea together
+    const [cx, cy] = SEA_POS[r.sea];
+    r.x += (cx - r.x) * 0.004; r.y += (cy - r.y) * 0.004;
+    r.x = Math.min(1 - r.r / ASPECT - 0.01, Math.max(r.r / ASPECT + 0.01, r.x));
+    r.y = Math.min(1 - r.r - 0.01, Math.max(r.r + 0.01, r.y));
+  }
+}
+const chart = {
+  aspect: ASPECT,
+  first: FIRST, months: MONTHS,
+  seas: Object.fromEntries(Object.entries(SEAS).map(([k, v]) => [k, { zh: v.zh, en: v.en, x: SEA_POS[k][0], y: SEA_POS[k][1] }])),
+  repos: D.repos.map((r, i) => {
+    const s = isles.find((x) => x.i === i);
+    return { name: r.name, sea: seaFor(r.name), stars: r.stars, total: repoTotals.get(i) || 0, x: s ? +s.x.toFixed(4) : null, y: s ? +s.y.toFixed(4) : null, r: s ? +s.r.toFixed(4) : 0 };
+  }),
+  campaigns: Object.fromEntries(CAMPAIGNS.map(([k, , en, zh]) => [k, { en, zh }]).concat([["hackathon", { en: "Hackathon", zh: "黑客松" }]])),
+};
+
+const totals = {
+  people: cards.length,
+  commits: D.commits.filter(counted).length,
+  repos: isles.length,
+  since: 2016,
+  fetched: D.fetchedAt.slice(0, 10),
+  hackers: cards.filter((c) => c.ev.some((e) => e.k === "hackathon")).length,
+};
+
+// -------------------------------------------------------------------- pages
+const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+const json = (o) => JSON.stringify(o).replace(/</g, "\\u003c");
+const pad = (n) => String(n).padStart(5, "0");
+const ym = (t) => new Date(t * 1000).toISOString().slice(0, 7).replace("-", ".");
+const num = (n) => n.toLocaleString("en");
+const V = createHash("sha1").update(readdirSync(ASSETS, { recursive: true }).sort().filter((f) => statSync(join(ASSETS, f)).isFile()).map((f) => readFileSync(join(ASSETS, f))).join("")).digest("hex").slice(0, 10);
+const THEME = `<script>(()=>{let m=null;try{m=localStorage.getItem("pp-theme")}catch{}const q=matchMedia("(prefers-color-scheme: dark)");const a=()=>{document.documentElement.dataset.theme=m||(q.matches?"dark":"light")};q.addEventListener("change",()=>{if(!m)a()});a()})();</script>`;
+const MARK = `<span class="mark" aria-hidden="true"></span>`;
+const ICON_THEME = `<svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
+
+function head({ title, desc, root }) {
+  return `<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(desc)}">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(desc)}">
+<link rel="icon" href="${root}assets/favicon.png">
+${THEME}
+<link rel="stylesheet" href="${root}assets/site.css?v=${V}">`;
+}
+function nav(root, here) {
+  return `<nav class="nav" aria-label="主导航">
+  <div class="wrap nav-inner">
+    <a class="brand" href="https://www.paddlepaddle.org.cn/" aria-label="飞桨 PaddlePaddle 官网">${MARK}<span class="brand-zh">飞桨</span><span class="brand-en">PaddlePaddle</span></a>
+    <div class="nav-links">
+      <a href="https://www.paddlepaddle.org.cn/documentation/docs/zh/guides/index_cn.html">文档</a>
+      <a href="https://github.com/PaddlePaddle/community">社区</a>
+      <a href="${root}" ${here === "dir" ? 'aria-current="page"' : ""}>贡献者</a>
+    </div>
+    <div class="nav-tools">
+      <a class="text-btn" href="${GH}">GitHub</a>
+      <button class="icon-btn theme" type="button" aria-label="切换深浅色">${ICON_THEME}</button>
+    </div>
+  </div>
+</nav>`;
+}
+function foot() {
+  return `<footer class="foot">
+  <div class="wrap foot-inner">
+    <p>数据来自 <a href="${GH}">PaddlePaddle</a> 与 <a href="https://github.com/PFCCLab">PFCCLab</a> 两个组织下 ${totals.repos} 个公开仓库的提交历史：${num(totals.commits)} 次提交（不含合并提交），截至 ${totals.fetched}。同一提交出现在多个仓库时只计一次；随仓库一同导入的上游历史（如 PFCCLab/Open3D）只计入建仓之后的提交。提交作者按 GitHub 账号归并，公司邮箱等未关联的身份用 PR 记录找回。</p>
+    <p>素材来源：纹样取自传统海水江崖、回纹与青花，属公有领域；文字使用读者本机的系统字体，本站不分发任何字体文件；二维码由 <a href="https://github.com/kazuhikoarase/qrcode-generator">qrcode-generator</a>（MIT 许可）生成；头像由 GitHub 提供，版权归各自所有者。</p>
+  </div>
+</footer>`;
+}
+const STAGE = (label) => {
+  const edges = [-0.75, -0.25, 0.25, 0.75].map((z) => `<span class="cc-edge" style="--z:${z}"></span>`).join("");
+  const face = (side) => `<span class="cc-face cc-${side}"><canvas class="l-base" aria-hidden="true"></canvas><canvas class="l-chart" aria-hidden="true"></canvas><canvas class="l-ink" aria-hidden="true"></canvas><span class="cc-glare"></span></span>`;
+  return `<div class="cc-stage" hidden>
+        <button class="cc-card" type="button" aria-label="${esc(label)}" title="翻面">
+          <span class="cc-ground" aria-hidden="true"></span>
+          <span class="cc-flip">${edges}${face("front")}${face("back")}</span>
+          <span class="cc-sheen" aria-hidden="true"></span>
+        </button>
+        <p class="cc-hint" aria-hidden="true">点击卡片翻面</p>
+      </div>`;
+};
+
+function cardPage(c) {
+  const portsN = c.ports.length;
+  const top = c.ports.slice(0, 3).map((p) => D.repos[p[0]].name);
+  const desc = `${c.role.zh}。${ym(c.since)} 登船，在 ${portsN} 个飞桨仓库留下 ${num(c.c)} 次提交。`;
+  const share = `我是飞桨 PaddlePaddle 第 ${pad(c.no)} 号桨手：${c.role.zh}。众人划桨开大船。`;
+  const years = new Date(c.last * 1000).getUTCFullYear() - new Date(c.since * 1000).getUTCFullYear() + 1;
+  const data = { card: c, chart, totals };
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+${head({ title: `${c.name} · 飞桨桨手 No.${pad(c.no)}`, desc, root: "../../" })}
+</head>
+<body class="page-card">
+<a class="skip" href="#main">跳到正文</a>
+${nav("../../", "card")}
+<main id="main">
+  <section class="stage-wrap">
+    <div class="water" aria-hidden="true"></div>
+    <div class="wrap cc">
+      ${STAGE("翻到卡片另一面")}
+      <div class="cc-acts">
+        <button class="btn btn-primary cc-save" type="button" hidden>保存卡片图片</button>
+        <button class="btn btn-ghost cc-copy" type="button" hidden data-done="已复制">复制链接</button>
+        <a class="btn btn-ghost cc-x" href="https://x.com/intent/post?text=${encodeURIComponent(share)}" data-text="${esc(share)}" target="_blank" rel="noopener">分享</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap narrow who">
+      <div class="who-head">
+        <span class="eyebrow">桨手 No.${pad(c.no)}</span>
+        <h1>${c.gh ? `<a href="https://github.com/${esc(c.login)}">${esc(c.name)}</a>` : esc(c.name)}</h1>
+        <p class="lede"><b>${esc(c.role.zh)}</b> <span class="en">${esc(c.role.en)}</span><br>${ym(c.since)} 登船，${years} 年里在 ${portsN} 个港口留下 ${num(c.c)} 次划桨${top.length ? `，最常停靠 ${top.map((t) => `<code>${esc(t)}</code>`).join("、")}` : ""}。</p>
+      </div>
+      <dl class="stats">
+        <div><dt>提交 <i lang="en">Commits</i></dt><dd>${num(c.c)}</dd></div>
+        <div><dt>港口 <i lang="en">Ports</i></dt><dd>${portsN}</dd></div>
+        <div><dt>登船 <i lang="en">Since</i></dt><dd>${ym(c.since)}</dd></div>
+        <div><dt>最近 <i lang="en">Latest</i></dt><dd>${ym(c.last)}</dd></div>
+      </dl>
+      <div class="block">
+        <div class="block-head"><h2>停靠港 <i lang="en">Ports of call</i></h2><span class="note">每个仓库一座岛。点选一行，只看在那里的提交。</span></div>
+        <ol class="ports"></ol>
+      </div>
+      <div class="block">
+        <div class="block-head"><h2>航迹墙 <i lang="en">Wake wall</i></h2><span class="note">一格一个月，颜色越深划得越多。点选一格，看那个月。</span></div>
+        <div class="wall" aria-label="按月份的提交"></div>
+      </div>
+      <div class="block">
+        <div class="block-head"><h2>印记 <i lang="en">Marks</i></h2><span class="note">名章、登船年的干支、黑客松与技术专项（从提交标题里认出），以及提交、航龄和港口的里程碑。卡背印得下前六枚。</span></div>
+        <ul class="marks"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-tint" id="log">
+    <div class="wrap narrow">
+      <div class="section-head">
+        <span class="eyebrow">航海日志 Log</span>
+        <h2 class="section-title">${esc(c.name)} 的每一次划桨</h2>
+      </div>
+      <div class="filter" hidden><span class="filter-text"></span><button type="button" class="filter-clear">显示全部</button></div>
+      <div class="chips" role="group" aria-label="按仓库筛选" hidden></div>
+      <ol class="log"></ol>
+      <button class="btn btn-ghost more" type="button" hidden></button>
+      <noscript><ul>${c.lines.slice(0, 80).map((l) => `<li><code>${esc(D.repos[l[0]].name)}</code> ${esc(l[2])}</li>`).join("")}</ul></noscript>
+    </div>
+  </section>
+
+  <section class="section" id="verify">
+    <div class="wrap narrow verify">
+      <div class="section-head">
+        <span class="eyebrow">验真 Verify</span>
+        <h2 class="section-title">这张卡上的每一笔，都能对回提交记录。</h2>
+      </div>
+      <div class="verify-grid">
+        <div>
+          <h3>封印 <i lang="en">Seal</i></h3>
+          <p>卡背“封印”二字后面那串十六进制，是 <a href="commits.txt"><code>commits.txt</code></a> 的 SHA-256。这份文件每行一条提交：<code>仓库 提交哈希</code>，按时间排序。下载后自己算一遍，再逐行到 GitHub 上核对。</p>
+          <pre class="code" tabindex="0" aria-label="校验封印的命令"><span class="c"># macOS / Linux</span>
+curl -sO {commits}
+shasum -a 256 commits.txt
+<span class="c"># ${c.sum}</span></pre>
+        </div>
+        <div>
+          <h3>二维码与底纹 <i lang="en">QR · Guilloche</i></h3>
+          <p>卡背的二维码指向这一页，链接里带着封印的前 12 位；扫开后和页面上的封印对一对，就知道拿到的卡是不是这一版。</p>
+          <p>卡背的防伪底纹（右侧的花环和顶部的细波纹）由封印的前 32 位生成：每个人的花纹都不一样，多一条或少一条提交，花纹就会变。</p>
+          <p class="seal-full"><span>封印</span><code>${c.sum}</code></p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+${foot()}
+<script type="application/json" id="cc-data">${json(data)}</script>
+<script src="../../assets/vendor/qrcode.js?v=${V}"></script>
+<script src="../../assets/card.js?v=${V}"></script>
+<script src="../../assets/page.js?v=${V}"></script>
+</body>
+</html>
+`;
+}
+
+function directoryPage() {
+  const byC = [...cards].sort((a, b) => b.c - a.c);
+  const pick = [cards[0], byC.find((c) => c.no !== 1 && c.gh), [...cards].reverse().find((c) => c.gh && c.c >= 3) || cards[cards.length - 1]].filter(Boolean);
+  const hand = pick.map((c) => ({ ...c, lines: [] }));
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+${head({ title: "贡献者 · 飞桨 PaddlePaddle", desc: `众人划桨开大船。在飞桨 ${totals.repos} 个开源仓库里留下过提交的 ${num(totals.people)} 位桨手，每人一张船员证。`, root: "" })}
+</head>
+<body class="page-dir">
+<a class="skip" href="#main">跳到正文</a>
+${nav("", "dir")}
+<main id="main">
+  <header class="hero">
+    <div class="water" aria-hidden="true"></div>
+    <div class="wrap hero-inner">
+      <div class="hero-copy">
+        <span class="eyebrow">飞桨 PaddlePaddle · 全生态贡献者</span>
+        <h1 class="hero-title">众人划桨，<br><span>开大船。</span></h1>
+        <p class="hero-en">Many hands, one boat.</p>
+        <p class="hero-lede">从 2016 年开源至今，在飞桨 ${totals.repos} 个仓库里留下过提交的每一个人，按登船先后编号，每人一张船员证：正面是全生态共享的一张海图，点亮你停靠过的岛屿和你的航线；背面是一幅海水江崖，每月一道立水，高低就是那个月的提交；再钤一排朱印：名章、登船那年的干支、黑客松与技术专项。还有你的第一条提交，和由全部提交算出的封印。</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="c/${esc(cards[0].id)}/">看 No.00001 <span aria-hidden="true">→</span></a>
+          <a class="btn btn-ghost" href="https://github.com/PaddlePaddle/community">成为贡献者</a>
+        </div>
+      </div>
+      <div class="hand" aria-label="三张卡片"></div>
+    </div>
+    <div class="wrap">
+      <dl class="stats hero-stats">
+        <div><dt>桨手 <i lang="en">Crew</i></dt><dd>${num(totals.people)}</dd></div>
+        <div><dt>提交 <i lang="en">Commits</i></dt><dd>${num(totals.commits)}</dd></div>
+        <div><dt>仓库 <i lang="en">Islands</i></dt><dd>${totals.repos}</dd></div>
+        <div><dt>黑客松选手 <i lang="en">Hackers</i></dt><dd>${num(totals.hackers)}</dd></div>
+      </dl>
+    </div>
+  </header>
+
+  <section class="section wall-section">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow">全员墙 The crew</span>
+        <h2 class="section-title">${num(totals.people)} 个点，拼成两个划桨的人。</h2>
+        <p class="section-lede">每个点是一位桨手，按登船先后从左到右排开；点越大、蓝得越深，提交越多。悬停看是谁，点一下打开 TA 的卡；在图下选一片海域，只点亮那里的人。</p>
+      </div>
+      <div class="crew">
+        <canvas class="crew-canvas" aria-label="全体贡献者组成的飞桨标识"></canvas>
+        <div class="crew-tip" hidden></div>
+      </div>
+      <ul class="legend"></ul>
+    </div>
+  </section>
+
+  <section class="section section-tint">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow">生态海图 The chart</span>
+        <h2 class="section-title">${totals.repos} 座岛，${["", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二", "十三"][Object.keys(SEAS).length]}片海。</h2>
+        <p class="section-lede">每张卡正面画的都是这一张图。岛的大小是仓库的提交总量；点一座岛，下面的名册只留下在那里停靠过的人。</p>
+      </div>
+      <div class="sea">
+        <canvas class="sea-canvas" aria-label="飞桨生态海图"></canvas>
+        <div class="crew-tip sea-tip" hidden></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="roster">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow">名册 Roster</span>
+        <h2 class="section-title">每一位桨手，按登船先后。</h2>
+      </div>
+      <div class="roster-bar">
+        <label class="search"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input type="search" placeholder="名字、GitHub 账号、仓库或称号…" aria-label="查找桨手" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+        <div class="tabs" role="group" aria-label="排序方式">
+          <button type="button" data-sort="no" aria-pressed="true">登船</button>
+          <button type="button" data-sort="c" aria-pressed="false">提交</button>
+          <button type="button" data-sort="last" aria-pressed="false">最近</button>
+        </div>
+      </div>
+      <div class="filter" hidden><span class="filter-text"></span><button type="button" class="filter-clear">清除</button></div>
+      <div class="roster">
+        <div class="roster-head" aria-hidden="true"><span>No.</span><span>桨手</span><span>称号</span><span>常停靠</span><span>提交</span></div>
+        <ol class="roster-list"></ol>
+        <p class="roster-empty" hidden>没有找到，也许 TA 还在来的路上。</p>
+        <button class="btn btn-ghost more" type="button" hidden></button>
+      </div>
+    </div>
+  </section>
+</main>
+${foot()}
+<script type="application/json" id="dir-data">${json({ hand, chart, totals })}</script>
+<script src="assets/vendor/qrcode.js?v=${V}"></script>
+<script src="assets/card.js?v=${V}"></script>
+<script src="assets/directory.js?v=${V}"></script>
+</body>
+</html>
+`;
+}
+
+function notFoundPage() {
+  // Pages serves this for a missing path at any depth, so the way home is
+  // worked out at run time from the address
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>没有这张卡 · 飞桨贡献者</title>
+<meta name="robots" content="noindex">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.7 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:rgba(0,0,0,.85);background:#f7f8fc}main{max-width:32em;padding:32px;text-align:center}h1{font-size:28px;margin:0 0 8px}a{color:#2932e1;text-underline-offset:3px}a:focus-visible{outline:2px solid #2932e1;outline-offset:2px}</style>
+</head>
+<body>
+<main>
+  <h1>这里没有这张卡</h1>
+  <p>也许地址拼错了，也许 TA 还在来的路上。</p>
+  <p><a id="home" href="/">回到贡献者首页</a></p>
+</main>
+<script>(()=>{const p=location.pathname,i=p.indexOf("/c/");document.getElementById("home").href=i>=0?p.slice(0,i+1):"/";})();</script>
+</body>
+</html>
+`;
+}
+
+// -------------------------------------------------------------------- write
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(join(OUT, "data"), { recursive: true });
+cpSync(ASSETS, join(OUT, "assets"), { recursive: true });
+// served as is: no Jekyll on GitHub Pages
+writeFileSync(join(OUT, ".nojekyll"), "");
+for (const c of cards) {
+  const dir = join(OUT, "c", c.id);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "index.html"), cardPage(c));
+  writeFileSync(join(dir, "commits.txt"), manifests.get(c.id));
+}
+const roster = cards.map((c) => [c.id, c.login, c.gh, c.name, c.no, c.pic, c.role.zh, c.role.en, c.role.key, c.c, c.since, c.last, c.ports.slice(0, 3).map((p) => p[0]), c.ports.map((p) => p[0])]);
+writeFileSync(join(OUT, "data", "roster.json"), JSON.stringify(roster));
+writeFileSync(join(OUT, "data", "chart.json"), JSON.stringify(chart));
+writeFileSync(join(OUT, "index.html"), directoryPage());
+writeFileSync(join(OUT, "404.html"), notFoundPage());
+console.log(`wrote ${cards.length} cards, roster and chart to ${OUT}`);
+
+for (const c of cards.slice(0, 6)) console.log(`  No.${pad(c.no)} ${c.login.padEnd(18)} ${String(c.c).padStart(5)}  ${c.role.zh} / ${c.role.en}  [${c.ports.slice(0, 3).map((p) => D.repos[p[0]].name).join(", ")}]`);
+for (const c of byCommits().slice(0, 8)) console.log(`  top  ${c.login.padEnd(18)} ${String(c.c).padStart(5)}  ${c.role.zh}  ev:${c.ev.slice(0, 4).map((e) => e.k + (e.s ? e.s : "")).join(",")}`);
+function byCommits() { return [...cards].sort((a, b) => b.c - a.c); }
+const rk = {};
+for (const c of cards) rk[c.role.key] = (rk[c.role.key] || 0) + 1;
+console.log("  roles:", JSON.stringify(rk));

@@ -1,0 +1,68 @@
+# Rebuild the cards from fresh history every Monday (and on demand, and on
+# every push to main), then publish dist/ to GitHub Pages.
+#
+# Settings > Pages > Build and deployment > Source must be "GitHub Actions".
+# The workflow's own token is enough for public data; if GitHub's rate limit
+# ever bites, add a fine-grained token with public read access as the
+# repository secret CARDS_TOKEN and it will be used instead.
+name: Build and deploy
+
+on:
+  schedule:
+    - cron: "17 2 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GITHUB_TOKEN: ${{ secrets.CARDS_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Commits-only clones of every repository, and what GitHub has told us
+      # (which account an email belongs to, who opened which PR), carried from
+      # run to run so each one fetches only what is new. These caches map
+      # emails to accounts, so they stay here and are never committed.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/paddle-src
+            .cache/identities.json
+            .cache/prs.json
+          key: history-${{ github.run_id }}
+          restore-keys: history-
+      - name: Fetch history
+        run: node scripts/fetch.mjs ~/paddle-src
+      - name: Tie unlinked authors to their accounts
+        run: node scripts/resolve.mjs ~/paddle-src
+      - name: Build
+        run: node scripts/build.mjs
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

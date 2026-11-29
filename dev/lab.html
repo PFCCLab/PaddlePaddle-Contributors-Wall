@@ -1,0 +1,9 @@
+<!doctype html><html><head><meta charset="utf-8"><title>lab</title><meta name="robots" content="noindex">
+<style>body{margin:0;background:#e9ecf6;display:grid;grid-template-columns:repeat(var(--cols,1),1fr);gap:18px;padding:18px}canvas{width:100%;display:block;border-radius:2.5%/4%;box-shadow:0 20px 40px -20px rgba(24,27,186,.4)}</style></head>
+<body><script src="assets/vendor/qrcode.js"></script><script src="assets/card.js"></script><script>
+// dev only: ?ids=a,b&side=0|1|2 (2 = both) &cols=n
+const q=new URLSearchParams(location.search);
+const ids=(q.get('ids')||'siguremo').split(',');const side=q.get('side')||'2';
+document.body.style.setProperty('--cols',q.get('cols')||1);
+(async()=>{await PPCard.ready;for(const id of ids){const h=await(await fetch('c/'+id+'/')).text();const d=JSON.parse(h.match(/id="cc-data">([\s\S]*?)<\/script>/)[1]);const env={chart:d.chart,face:await PPCard.face(d.card.pic),link:location.origin+'/c/'+id+'/?seal='+d.card.sum.slice(0,12)};for(const s of side==='2'?[0,1]:[+side])document.body.appendChild(PPCard.composite(d.card,s,env,1.6));}document.body.dataset.done=1})();
+</script></body></html>

@@ -1,0 +1,270 @@
+// The front page: a hand of three cards, the crew wall (every contributor a
+// dot, together drawing the PaddlePaddle mark), the shared sea chart, and
+// the roster.
+(function () {
+  const $ = (s, el = document) => el.querySelector(s);
+  const D = JSON.parse($("#dir-data").textContent);
+  const chart = D.chart;
+  const { num, pad } = PPCard;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const live = document.createElement("div");
+  live.className = "sr-only"; live.setAttribute("aria-live", "polite");
+  document.body.appendChild(live);
+  let st = 0;
+  const say = (t) => { clearTimeout(st); st = setTimeout(() => { live.textContent = t; }, 400); };
+
+  $(".theme").addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("pp-theme", next); } catch {}
+    drawCrew(); drawSea();
+  });
+
+  // colour families for the wall: seven, not eleven, so they can be told apart
+  const FAMILY = {
+    core: ["#2932E1", "框架"], vision: ["#1E9BFF", "视觉"], nlp: ["#8B5CF6", "语言与语音"], speech: ["#8B5CF6"],
+    deploy: ["#FF7A45", "部署"], science: ["#10B5A4", "科学、推荐与强化学习"], rec: ["#10B5A4"], rl: ["#10B5A4"],
+    tools: ["#F2B300", "工具、文档与测试"], docs: ["#F2B300"], infra: ["#F2B300"], pfcc: ["#D6336C", "PFCC 社区"], captain: ["#D9363E", "远洋船长（多片海域）"],
+  };
+
+  // -------------------------------------------------------------- hand
+  PPCard.ready.then(async () => {
+    // the first to board, the busiest (turned over, to show a back), the newest
+    const hand = $(".hand");
+    const k = Math.min(2, window.devicePixelRatio || 1) * 0.7;
+    const faces = await Promise.all(D.hand.map((c) => PPCard.face(c.pic)));
+    D.hand.forEach((c, i) => {
+      const env = { chart, face: faces[i], link: new URL(`c/${c.id}/?seal=${c.sum.slice(0, 12)}`, location.href).href };
+      const cv = PPCard.composite(c, i === 1 ? 1 : 0, env, k);
+      cv.setAttribute("aria-hidden", "true");
+      const a = document.createElement("a");
+      a.href = `c/${c.id}/`;
+      a.setAttribute("aria-label", `桨手 No.${pad(c.no, 5)} ${c.name}，${c.role.zh}，${num(c.c)} 次提交。打开 TA 的卡片${i === 1 ? "（这里展示的是卡片背面）" : ""}`);
+      a.appendChild(cv);
+      hand.appendChild(a);
+    });
+  });
+
+  // ------------------------------------------------------------ roster
+  let rows = [];
+  const byId = new Map();
+  const crewCount = new Map(); // repo -> people
+  fetch("data/roster.json").then((r) => r.json()).then((list) => {
+    rows = list.map((r) => ({ id: r[0], login: r[1], gh: r[2], name: r[3], no: r[4], pic: r[5], zh: r[6], en: r[7], key: r[8], c: r[9], since: r[10], last: r[11], top: r[12], all: r[13] }));
+    for (const r of rows) {
+      byId.set(r.id, r);
+      for (const ri of r.all) crewCount.set(ri, (crewCount.get(ri) || 0) + 1);
+      r.hay = [r.name, r.login, r.zh, r.en, ...r.all.map((ri) => chart.repos[ri].name)].join(" ").toLowerCase();
+    }
+    PPCard.ready.then(() => { layoutCrew(); drawCrew(true); });
+    crewCv.setAttribute("role", "img");
+    crewCv.setAttribute("aria-label", `全员墙：${num(rows.length)} 个点拼成飞桨标识，每个点是一位桨手，按登船先后排列，点越大提交越多。逐一查看请用下方名册。`);
+    seaCv.setAttribute("role", "img");
+    seaCv.setAttribute("aria-label", `生态海图：${chart.repos.filter((q) => q.x != null).length} 个仓库是 ${Object.keys(chart.seas).length} 片海里的岛，岛越大提交越多。要按仓库筛选名册，请用名册上方的仓库选择框。`);
+    buildPicker();
+    drawSea();
+    renderRoster();
+  });
+
+  // ----------------------------------------------------------- the wall
+  const crewCv = $(".crew-canvas"), tip = $(".crew .crew-tip");
+  let dots = [], cell = 0, grid = new Map(), hover = -1, t0 = 0, family = null, pinned = null;
+  const redraw = () => { t0 = -1e9; frame(performance.now()); };
+  function layoutCrew() {
+    const m = PPCard.MARK();
+    if (!m.d || !rows.length) return;
+    const path = new Path2D(m.d);
+    const probe = document.createElement("canvas").getContext("2d");
+    const inside = (x, y) => probe.isPointInPath(path, x, y, "evenodd");
+    // find the hexagonal grid pitch that fits everyone in the mark
+    const N = rows.length;
+    const count = (s) => { let n = 0; const h = s * 0.866; for (let j = 0, y = h / 2; y < m.h; j++, y += h) for (let x = (j % 2 ? s : s / 2); x < m.w; x += s) if (inside(x, y)) n++; return n; };
+    let s = Math.sqrt((m.w * m.h * 0.34) / N);
+    while (count(s) < N && s > 0.5) s *= 0.97;
+    const pts = [];
+    const h = s * 0.866;
+    for (let j = 0, y = h / 2; y < m.h; j++, y += h) for (let x = (j % 2 ? s : s / 2); x < m.w; x += s) if (inside(x, y)) pts.push([x, y]);
+    // arrival order sweeps across in slanted columns, at the rowers' lean
+    const lean = Math.tan(31 * Math.PI / 180);
+    pts.sort((a, b) => (a[0] + a[1] * lean) - (b[0] + b[1] * lean));
+    const pick = [];
+    for (let i = 0; i < N; i++) pick.push(pts[Math.floor((i * pts.length) / N)]);
+    const maxC = Math.log1p(Math.max(...rows.map((r) => r.c)));
+    const byNo = [...rows].sort((a, b) => a.no - b.no);
+    dots = byNo.map((r, i) => { const k = Math.sqrt(Math.log1p(r.c) / maxC); return { r, x: pick[i][0] / m.w, y: pick[i][1] / m.h, k: 0.38 + 0.62 * k, depth: k, fam: (FAMILY[r.key] || FAMILY.tools)[0] }; });
+    cell = s / m.w;
+    grid = new Map();
+    dots.forEach((d, i) => { const key = Math.floor(d.x / cell) + "," + Math.floor(d.y / cell); if (!grid.has(key)) grid.set(key, []); grid.get(key).push(i); });
+    const ul = $(".legend");
+    ul.innerHTML = `<li class="lg-note">点越大、越深，提交越多。按海域看：</li>` + Object.values(FAMILY).filter((f) => f[1]).map(([col, label]) => `<li><button type="button" data-col="${col}" aria-pressed="false"><b style="background:${col}"></b>${label}</button></li>`).join("");
+    ul.addEventListener("pointerover", (e) => { const b = e.target.closest("button"); if (b && !pinned) { family = b.dataset.col; redraw(); } });
+    ul.addEventListener("pointerleave", () => { if (!pinned) { family = null; redraw(); } });
+    ul.addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      pinned = pinned === b.dataset.col ? null : b.dataset.col; family = pinned;
+      for (const x of ul.querySelectorAll("button")) x.setAttribute("aria-pressed", String(x.dataset.col === pinned));
+      redraw();
+    });
+  }
+  function drawCrew(animate) {
+    if (!dots.length) return;
+    const r = crewCv.getBoundingClientRect();
+    const k = Math.min(2, window.devicePixelRatio || 1);
+    crewCv.width = Math.round(r.width * k); crewCv.height = Math.round(r.height * k);
+    if (animate && !reduce) { t0 = performance.now(); requestAnimationFrame(frame); } else { t0 = -1e9; frame(performance.now()); }
+  }
+  function frame(now) {
+    const x = crewCv.getContext("2d");
+    const w = crewCv.width, h = crewCv.height;
+    x.clearRect(0, 0, w, h);
+    const pitch = cell * w;
+    const T = 1700, p = Math.min(1, (now - t0) / T);
+    const n = dots.length;
+    const base = document.documentElement.dataset.theme === "dark" ? "#7d86ff" : "#2932E1";
+    for (let i = 0; i < n; i++) {
+      const d = dots[i];
+      // a wave of arrivals, left to right, in landing order
+      const local = Math.max(0, Math.min(1, p * 1.35 - (i / n) * 0.35));
+      if (local <= 0) continue;
+      const e = 1 - Math.pow(1 - local, 3);
+      const rad = (pitch / 2) * d.k * 0.92 * e;
+      if (family) { const on = d.fam === family; x.fillStyle = on ? family : base; x.globalAlpha = on ? 1 : 0.16; }
+      else { x.fillStyle = base; x.globalAlpha = i === hover ? 1 : 0.3 + 0.7 * d.depth; }
+      x.beginPath(); x.arc(d.x * w, d.y * h, Math.max(0.6, rad), 0, 7); x.fill();
+    }
+    x.globalAlpha = 1;
+    if (hover >= 0) {
+      const d = dots[hover];
+      x.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--fg").trim() || "#000";
+      x.lineWidth = 2;
+      x.beginPath(); x.arc(d.x * w, d.y * h, pitch * 0.9 + 2, 0, 7); x.stroke();
+    }
+    if (p < 1) requestAnimationFrame(frame);
+  }
+  function nearest(e) {
+    const r = crewCv.getBoundingClientRect();
+    const ux = (e.clientX - r.left) / r.width, uy = (e.clientY - r.top) / r.height;
+    const gx = Math.floor(ux / cell), gy = Math.floor(uy / cell);
+    let best = -1, bd = Infinity;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const di of grid.get(gx + i + "," + (gy + j)) || []) {
+      const d = dots[di]; const dd = Math.hypot((d.x - ux) * r.width, (d.y - uy) * r.height);
+      if (dd < bd) { bd = dd; best = di; }
+    }
+    return bd < Math.max(10, cell * r.width) ? best : -1;
+  }
+  function showTip(el, holder, px, py, html) {
+    el.innerHTML = html; el.hidden = false;
+    const hr = holder.getBoundingClientRect();
+    el.style.left = Math.min(hr.width - 130, Math.max(130, px)) + "px";
+    el.style.top = py + "px";
+  }
+  crewCv.addEventListener("pointermove", (e) => {
+    const i = nearest(e);
+    if (i !== hover) { hover = i; t0 = -1e9; frame(performance.now()); }
+    if (i < 0) { tip.hidden = true; crewCv.style.cursor = "crosshair"; return; }
+    crewCv.style.cursor = "pointer";
+    const d = dots[i], r = crewCv.getBoundingClientRect();
+    const img = d.r.pic ? `<img src="${esc(d.r.pic.replace(/s=240/, "s=80"))}" alt="" loading="lazy">` : `<span class="ph"></span>`;
+    showTip(tip, crewCv, d.x * r.width, d.y * r.height, `${img}<span><b>${esc(d.r.name)}</b><span class="no">No.${pad(d.r.no, 5)}</span> · <span>${esc(d.r.zh)}</span><br><span>${num(d.r.c)} 次提交 · ${d.r.top.map((ri) => esc(chart.repos[ri].name)).join(" · ")}</span></span>`);
+  });
+  crewCv.addEventListener("pointerleave", () => { hover = -1; tip.hidden = true; t0 = -1e9; frame(performance.now()); });
+  crewCv.addEventListener("click", (e) => { const i = nearest(e); if (i >= 0) location.href = `c/${dots[i].r.id}/`; });
+
+  // ------------------------------------------------------------- the sea
+  const seaCv = $(".sea-canvas"), seaTip = $(".sea-tip");
+  let seaHits = [], seaHover = -1, seaRect = null;
+  function drawSea() {
+    if (!rows.length) return;
+    const r = seaCv.getBoundingClientRect();
+    const k = Math.min(2, window.devicePixelRatio || 1);
+    seaCv.width = Math.round(r.width * k); seaCv.height = Math.round(r.height * k);
+    const x = seaCv.getContext("2d");
+    x.setTransform(k, 0, 0, k, 0, 0);
+    const g = x.createLinearGradient(0, 0, r.width, r.height);
+    g.addColorStop(0, "#3742F2"); g.addColorStop(0.6, "#2932E1"); g.addColorStop(1, "#1C22C2");
+    x.fillStyle = g; x.fillRect(0, 0, r.width, r.height);
+    PPCard.waves(x, r.width, r.height, g, 26, 0.07);
+    const ph = r.height * 0.86, pw = Math.min(r.width * 0.94, ph * chart.aspect);
+    const hh = pw / chart.aspect;
+    seaRect = { x: (r.width - pw) / 2, y: (r.height - hh) / 2, w: pw, h: hh };
+    const maxT = Math.log1p(Math.max(...chart.repos.map((q) => q.total)));
+    const glow = new Map(chart.repos.map((q, i) => [i, q.total ? Math.log1p(q.total) / maxT : 0]));
+    const order = chart.repos.map((q, i) => [i, q.total]).sort((a, b) => b[1] - a[1]).map((e) => e[0]);
+    const visits = seaHover >= 0 ? new Map([[seaHover, chart.repos[seaHover].total]]) : new Map();
+    seaHits = [];
+    PPCard.chart(x, chart, seaRect, { visits, glow, labels: r.width > 700 ? 30 : 12, labelOrder: order, labelSize: r.width > 700 ? 12.5 : 10.5, seaNames: true, seaSize: r.width > 700 ? 12 : 9, seaAlpha: 0.32, hits: seaHits });
+  }
+  function seaAt(e) {
+    const r = seaCv.getBoundingClientRect();
+    const ux = e.clientX - r.left, uy = e.clientY - r.top;
+    let best = -1, bd = Infinity;
+    for (const h of seaHits) { const d = Math.hypot(ux - h.x, uy - h.y); if (d < h.r + 4 && d < bd) { bd = d; best = h.ri; } }
+    return best;
+  }
+  seaCv.addEventListener("pointermove", (e) => {
+    const ri = seaAt(e);
+    if (ri !== seaHover) { seaHover = ri; drawSea(); }
+    if (ri < 0) { seaTip.hidden = true; return; }
+    const q = chart.repos[ri], p = PPCard.place(chart, seaRect, ri);
+    showTip(seaTip, seaCv, p.x, p.y - p.r, `<span><b>${esc(q.name)}</b><span>${esc(chart.seas[q.sea].zh)} · ${num(q.total)} 次提交 · ${num(crewCount.get(ri) || 0)} 位桨手</span><br><span class="no">点击筛选名册</span></span>`);
+  });
+  seaCv.addEventListener("pointerleave", () => { seaHover = -1; seaTip.hidden = true; drawSea(); });
+  seaCv.addEventListener("click", (e) => {
+    const ri = seaAt(e); if (ri < 0) return;
+    repoFilter = ri; renderRoster();
+    $("#roster").scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
+  });
+
+  let rt = 0;
+  addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { drawCrew(); drawSea(); }, 150); });
+
+  // ------------------------------------------------------------ roster
+  const list = $(".roster-list"), input = $(".search input"), empty = $(".roster-empty"), moreBtn = $(".roster .more"), fbar = $("#roster .filter");
+  let sort = "no", shownN = 80, repoFilter = -1;
+  function filtered() {
+    const q = input.value.trim().toLowerCase();
+    let out = rows;
+    if (repoFilter >= 0) out = out.filter((r) => r.all.includes(repoFilter));
+    if (q) out = out.filter((r) => r.hay.includes(q));
+    const s = sort === "no" ? (a, b) => a.no - b.no : sort === "c" ? (a, b) => b.c - a.c || a.no - b.no : (a, b) => b.last - a.last || a.no - b.no;
+    return [...out].sort(s);
+  }
+  // a select for every island: the chart's filter, reachable without a mouse
+  let picker = null;
+  function buildPicker() {
+    const label = document.createElement("label");
+    label.className = "repo-pick";
+    const opts = chart.repos.map((q, i) => [i, q.name, crewCount.get(i) || 0]).filter((o) => o[2]).sort((a, b) => b[2] - a[2]);
+    label.innerHTML = `<span class="sr-only">按仓库筛选名册</span><select><option value="-1">全部仓库</option>${opts.map(([i, n, k]) => `<option value="${i}">${esc(n)}（${num(k)} 人）</option>`).join("")}</select>`;
+    $(".roster-bar").insertBefore(label, $(".roster-bar .tabs"));
+    picker = $("select", label);
+    picker.addEventListener("change", () => { repoFilter = +picker.value; renderRoster(); });
+  }
+  function renderRoster(keep) {
+    if (!keep) shownN = 80;
+    if (picker) picker.value = String(repoFilter);
+    const out = filtered();
+    if (!keep) say(`找到 ${num(out.length)} 位桨手`);
+    fbar.hidden = repoFilter < 0;
+    if (repoFilter >= 0) $(".filter-text", fbar).textContent = `在 ${chart.repos[repoFilter].name} 停靠过的 ${num(out.length)} 位桨手`;
+    list.innerHTML = out.slice(0, shownN).map((r) => {
+      const img = r.pic ? `<img src="${esc(r.pic.replace(/s=240/, "s=64"))}" alt="" loading="lazy">` : `<span class="ph">${esc([...r.name][0].toUpperCase())}</span>`;
+      return `<li><a href="c/${esc(r.id)}/"><span class="no">${pad(r.no, 5)}</span><span class="who">${img}<span class="nm"><b>${esc(r.name)}</b><span>${r.gh ? "@" + esc(r.login) : "无 GitHub 账号"}</span></span></span><span class="role">${esc(r.zh)}</span><span class="pl">${r.top.map((ri) => `<code>${esc(chart.repos[ri].name)}</code>`).join("")}</span><span class="c">${num(r.c)}</span></a></li>`;
+    }).join("");
+    empty.hidden = out.length > 0;
+    moreBtn.hidden = out.length <= shownN;
+    moreBtn.textContent = `再看 ${num(Math.min(200, out.length - shownN))} 位（共 ${num(out.length)}）`;
+  }
+  moreBtn.addEventListener("click", () => { shownN += 200; renderRoster(true); });
+  let it = 0;
+  input.addEventListener("input", () => { clearTimeout(it); it = setTimeout(() => renderRoster(), 90); });
+  addEventListener("keydown", (e) => { if (e.key === "/" && document.activeElement !== input) { e.preventDefault(); input.focus(); } });
+  $(".tabs").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    sort = b.dataset.sort;
+    for (const t of document.querySelectorAll(".tabs button")) t.setAttribute("aria-pressed", String(t === b));
+    renderRoster();
+  });
+  $(".filter-clear", fbar).addEventListener("click", () => { repoFilter = -1; renderRoster(); });
+})();
