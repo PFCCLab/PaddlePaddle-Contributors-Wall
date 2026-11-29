@@ -533,9 +533,16 @@ ${foot()}
 `;
 }
 
+// the card held up front on the home page
+const FEATURED = "SigureMo";
 function directoryPage() {
+  // the hand in the hero: the first to board, the busiest (shown turned
+  // over), and in front a featured crew member (FEATURED; the newest arrival
+  // if that login is not on the roster)
   const byC = [...cards].sort((a, b) => b.c - a.c);
-  const pick = [cards[0], byC.find((c) => c.no !== 1 && c.gh), [...cards].reverse().find((c) => c.gh && c.c >= 3) || cards[cards.length - 1]].filter(Boolean);
+  const featured = cards.find((c) => c.gh && c.login.toLowerCase() === FEATURED.toLowerCase())
+    || [...cards].reverse().find((c) => c.gh && c.c >= 3) || cards[cards.length - 1];
+  const pick = [cards[0], byC.find((c) => c.no !== 1 && c.gh && c !== featured), featured].filter(Boolean);
   const hand = pick.map((c) => ({ ...c, lines: [] }));
   return `<!doctype html>
 <html lang="zh-CN">
@@ -607,7 +614,7 @@ ${nav("", "dir")}
         <h2 class="section-title">每一位桨手，按登船先后。</h2>
       </div>
       <div class="roster-bar">
-        <label class="search"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input type="search" placeholder="名字、GitHub 账号、仓库或称号…" aria-label="查找桨手" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+        <label class="search"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input type="search" placeholder="名字、账号、编号、仓库或称号…" aria-label="查找桨手：名字、GitHub 账号、编号、仓库或称号" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
         <div class="tabs" role="group" aria-label="排序方式">
           <button type="button" data-sort="no" aria-pressed="true">登船</button>
           <button type="button" data-sort="c" aria-pressed="false">提交</button>

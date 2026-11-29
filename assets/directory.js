@@ -258,9 +258,16 @@
     const q = input.value.trim().toLowerCase();
     let out = rows;
     if (repoFilter >= 0) out = out.filter((r) => r.all.includes(repoFilter));
-    if (q) out = out.filter((r) => r.hay.includes(q));
+    // a crew number ("1096", "01096", "No.1096", "#1096") finds that card
+    // first; three or more digits also match handles and names holding them
+    const num = q.match(/^(?:no\.?\s*|#)?0*(\d+)$/);
+    const n = num ? Number(num[1]) : null;
+    if (num) out = out.filter((r) => r.no === n || (num[1].length >= 3 && r.hay.includes(num[1])));
+    else if (q) out = out.filter((r) => r.hay.includes(q));
     const s = sort === "no" ? (a, b) => a.no - b.no : sort === "c" ? (a, b) => b.c - a.c || a.no - b.no : (a, b) => b.last - a.last || a.no - b.no;
-    return [...out].sort(s);
+    const sorted = [...out].sort(s);
+    if (n != null) { const i = sorted.findIndex((r) => r.no === n); if (i > 0) sorted.unshift(sorted.splice(i, 1)[0]); }
+    return sorted;
   }
   // a select for every island: the chart's filter, reachable without a mouse
   let picker = null;
