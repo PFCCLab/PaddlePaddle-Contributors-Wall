@@ -82,3 +82,4 @@ node scripts/build.mjs        # 生成 dist/
 - 文字使用读者本机的系统字体（宋体、苹方等），不分发任何字体文件。如果想让各平台渲染完全一致，可以改用 SIL OFL 许可的思源宋体作为网页字体。
 - 二维码由 [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator)（MIT，Kazuhiko Arase）生成，许可文本见 `assets/vendor/LICENSE-qrcode-generator.txt`。"QR Code" 是 DENSO WAVE 的注册商标。
 - 头像由 GitHub 提供，版权归各自所有者。提交信息来自公开的 git 历史。
+- 导航右上角的 GitHub 标识归 GitHub 所有，依其标识使用规范仅用于链接到本仓库。
