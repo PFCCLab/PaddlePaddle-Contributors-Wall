@@ -385,17 +385,20 @@ function head({ title, desc, root }) {
 ${THEME}
 <link rel="stylesheet" href="${root}assets/site.css?v=${V}">`;
 }
+// A site of its own: the brand leads home, the links are the front page's
+// three parts, and the one way out is this site's own source.
+const REPO = "https://github.com/PFCCLab/PaddlePaddle-Contributors-Wall";
 function nav(root, here) {
   return `<nav class="nav" aria-label="主导航">
   <div class="wrap nav-inner">
-    <a class="brand" href="https://www.paddlepaddle.org.cn/" aria-label="飞桨 PaddlePaddle 官网">${MARK}<span class="brand-zh">飞桨</span><span class="brand-en">PaddlePaddle</span></a>
+    <a class="brand" href="${root}" aria-label="飞桨贡献者墙首页"${here === "dir" ? ' aria-current="page"' : ""}>${MARK}<span class="brand-zh">飞桨</span><span class="brand-en">贡献者墙</span></a>
     <div class="nav-links">
-      <a href="https://www.paddlepaddle.org.cn/documentation/docs/zh/guides/index_cn.html">文档</a>
-      <a href="https://github.com/PaddlePaddle/community">社区</a>
-      <a href="${root}" ${here === "dir" ? 'aria-current="page"' : ""}>贡献者</a>
+      <a href="${root}#crew">全员墙</a>
+      <a href="${root}#chart">海图</a>
+      <a href="${root}#roster">名册</a>
     </div>
     <div class="nav-tools">
-      <a class="text-btn" href="${GH}">GitHub</a>
+      <a class="text-btn" href="${REPO}">源码</a>
       <button class="icon-btn theme" type="button" aria-label="切换深浅色">${ICON_THEME}</button>
     </div>
   </div>
@@ -445,7 +448,7 @@ ${nav("../../", "card")}
       <div class="cc-acts">
         <button class="btn btn-primary cc-save" type="button" hidden>保存卡片图片</button>
         <button class="btn btn-ghost cc-copy" type="button" hidden data-done="已复制">复制链接</button>
-        <a class="btn btn-ghost cc-x" href="https://x.com/intent/post?text=${encodeURIComponent(share)}" data-text="${esc(share)}" target="_blank" rel="noopener">分享</a>
+        <button class="btn btn-ghost cc-share" type="button" hidden data-text="${esc(share)}">分享</button>
       </div>
     </div>
   </section>
@@ -565,7 +568,7 @@ ${nav("", "dir")}
     </div>
   </header>
 
-  <section class="section wall-section">
+  <section class="section wall-section" id="crew">
     <div class="wrap">
       <div class="section-head">
         <span class="eyebrow">全员墙 The crew</span>
@@ -580,7 +583,7 @@ ${nav("", "dir")}
     </div>
   </section>
 
-  <section class="section section-tint">
+  <section class="section section-tint" id="chart">
     <div class="wrap">
       <div class="section-head">
         <span class="eyebrow">生态海图 The chart</span>

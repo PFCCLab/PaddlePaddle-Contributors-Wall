@@ -224,6 +224,15 @@
       a.href = out.toDataURL("image/png"); a.click();
     }
   });
+  // the system share sheet where there is one (WeChat and the rest on a phone);
+  // elsewhere "copy link" does the job, so the button stays hidden
+  const shareBtn = $(".cc-share");
+  if (navigator.share) {
+    shareBtn.hidden = false;
+    shareBtn.addEventListener("click", () => {
+      navigator.share({ title: document.title, text: shareBtn.dataset.text, url: location.href.split("#")[0] }).catch(() => {});
+    });
+  }
   $(".cc-copy").addEventListener("click", async (e) => {
     const b = e.currentTarget, t = b.textContent;
     try { await navigator.clipboard.writeText(location.href.split("#")[0]); b.textContent = b.dataset.done; } catch { b.textContent = "复制失败"; }

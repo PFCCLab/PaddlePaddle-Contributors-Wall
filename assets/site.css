@@ -73,7 +73,7 @@ button { font: inherit; }
 [data-theme="dark"] .theme .moon { display: block; }
 .nav-links a, .brand span { white-space: nowrap; }
 @media (max-width: 720px) { .nav-links { gap: 16px; } .brand-en { display: none; } .nav-inner { gap: 16px; } }
-@media (max-width: 480px) { .nav-links a:not([aria-current]) { display: none; } }
+@media (max-width: 480px) { .nav-links { display: none; } }
 
 /* -------------------------------------------------------------- shared */
 .eyebrow { display: inline-flex; align-items: center; gap: 12px; font: 600 12.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
