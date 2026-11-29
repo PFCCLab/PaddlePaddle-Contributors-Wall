@@ -59,7 +59,11 @@
       window.scrollTo({ top: Math.max(0, y), behavior: SMOOTH });
       if (el && el.focus) el.focus({ preventScroll: true });
       origin = null;
-    } else window.scrollTo({ top: 0, behavior: SMOOTH });
+    } else {
+      window.scrollTo({ top: 0, behavior: SMOOTH });
+      // the button is about to hide; hand focus to the top of the page
+      $(".nav .brand").focus({ preventScroll: true });
+    }
     setTimeout(() => { $(".bt-t", back).textContent = "回到顶部"; }, 600);
   });
   const onScroll = () => back.classList.toggle("on", window.scrollY > window.innerHeight * 0.7 || !!origin);

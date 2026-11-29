@@ -14,6 +14,38 @@
   let st = 0;
   const say = (t) => { clearTimeout(st); st = setTimeout(() => { live.textContent = t; }, 400); };
 
+  // ------------------------------------------------------- back button
+  // as on a card page: back to the top, or, after a jump down the page,
+  // back to where the jump was made from
+  const back = document.createElement("button");
+  back.className = "back-top"; back.type = "button";
+  back.innerHTML = '<span aria-hidden="true">↑</span><span class="bt-t">回到顶部</span>';
+  document.body.appendChild(back);
+  const btText = $(".bt-t", back);
+  let origin = null;
+  const onScroll = () => back.classList.toggle("on", window.scrollY > window.innerHeight * 0.7 || !!origin);
+  addEventListener("scroll", onScroll, { passive: true });
+  function jumpTo(target, from) {
+    origin = from ? { y: window.scrollY, el: from } : null;
+    btText.textContent = origin ? "返回刚才的位置" : "回到顶部";
+    target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    const h = target.querySelector("h2");
+    if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+    onScroll();
+  }
+  back.addEventListener("click", () => {
+    if (origin) {
+      const r = origin.el && origin.el.isConnected ? origin.el.getBoundingClientRect() : null;
+      const y = r ? window.scrollY + r.top - window.innerHeight / 2 + r.height / 2 : origin.y;
+      window.scrollTo({ top: Math.max(0, y), behavior: reduce ? "auto" : "smooth" });
+      origin = null;
+    } else {
+      window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+      $(".nav .brand").focus({ preventScroll: true });
+    }
+    setTimeout(() => { btText.textContent = "回到顶部"; onScroll(); }, 600);
+  });
+
   $(".theme").addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
@@ -213,7 +245,7 @@
   seaCv.addEventListener("click", (e) => {
     const ri = seaAt(e); if (ri < 0) return;
     repoFilter = ri; renderRoster();
-    $("#roster").scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
+    jumpTo($("#roster"), seaCv);
   });
 
   let rt = 0;

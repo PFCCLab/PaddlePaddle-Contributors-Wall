@@ -304,8 +304,10 @@ button.mark-item:hover, button.mark-item[aria-pressed="true"] { border-color: va
 .seal-full code { font-size: 12.5px; line-height: 1.6; word-break: break-all; padding: 10px 12px; }
 @media (max-width: 760px) { .verify-grid { grid-template-columns: minmax(0, 1fr); } }
 
-.back-top { position: fixed; right: 22px; bottom: 22px; z-index: 30; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 99px; border: 1px solid var(--line-2); background: var(--bg); color: var(--fg); box-shadow: 0 10px 30px -12px rgba(24, 27, 186, .35); cursor: pointer; opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity .3s var(--ease), transform .3s var(--ease); font-size: 14px; }
-.back-top.on { opacity: 1; transform: none; pointer-events: auto; }
+.back-top { position: fixed; right: 22px; bottom: 22px; z-index: 30; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 99px; border: 1px solid var(--line-2); background: var(--bg); color: var(--fg); box-shadow: 0 10px 30px -12px rgba(24, 27, 186, .35); cursor: pointer; opacity: 0; transform: translateY(10px); pointer-events: none; font-size: 14px;
+  /* hidden for real while off, so the keyboard never lands on it unseen */
+  visibility: hidden; transition: opacity .3s var(--ease), transform .3s var(--ease), visibility 0s linear .3s; }
+.back-top.on { opacity: 1; transform: none; pointer-events: auto; visibility: visible; transition-delay: 0s; }
 .back-top:hover { border-color: var(--blue); color: var(--blue); }
 
 /* ---------------------------------------------------------------- foot */
