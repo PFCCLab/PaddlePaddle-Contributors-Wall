@@ -1,0 +1,9 @@
+# Netlify serves the site that GitHub Actions builds (.github/workflows/
+# deploy.yml) and force-pushes to the `site` branch. Building main, or a pull
+# request, fetches that branch and publishes it as is; nothing is built here,
+# so Netlify needs no token. (Switching Netlify's production branch to `site`
+# makes the weekly rebuilds go live on their own; `site` carries its own
+# netlify.toml for that.)
+[build]
+  command = "git fetch --depth 1 origin site && mkdir -p dist && git archive FETCH_HEAD | tar -x -C dist"
+  publish = "dist"

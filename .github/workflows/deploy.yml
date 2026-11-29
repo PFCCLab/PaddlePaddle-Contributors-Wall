@@ -1,7 +1,12 @@
 # Rebuild the cards from fresh history every Monday (and on demand, and on
-# every push to main), then publish dist/ to GitHub Pages.
+# every push to main), then publish dist/ one of two ways:
 #
-# Settings > Pages > Build and deployment > Source must be "GitHub Actions".
+#   default            force-push dist/ as a single commit to the `site`
+#                      branch; Netlify publishes it (see netlify.toml)
+#   DEPLOY_PAGES=true  deploy dist/ to GitHub Pages instead (set this
+#                      repository variable on a fork that serves the site
+#                      from Pages; Settings > Pages > Source: GitHub Actions)
+#
 # The workflow's own token is enough for public data; if GitHub's rate limit
 # ever bites, add a fine-grained token with public read access as the
 # repository secret CARDS_TOKEN and it will be used instead.
@@ -15,7 +20,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -50,19 +55,38 @@ jobs:
         run: node scripts/fetch.mjs ~/paddle-src
       - name: Tie unlinked authors to their accounts
         run: node scripts/resolve.mjs ~/paddle-src
-      # first, for the site's root path (/<repo>/ on a project site)
+      # Pages only: the site's root path (/<repo>/ on a project site)
       - id: pages
+        if: vars.DEPLOY_PAGES == 'true'
         uses: actions/configure-pages@v6
       - name: Build
         run: node scripts/build.mjs
         env:
           SITE_BASE: ${{ steps.pages.outputs.base_path }}/
-      - uses: actions/upload-pages-artifact@v5
+      - if: vars.DEPLOY_PAGES == 'true'
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dist
+      # The built site as the one commit on `site`: replaced each run, so
+      # generated files never pile up in history. The workflow's own token
+      # pushes it (CARDS_TOKEN only reads).
+      - name: Publish to the site branch
+        if: vars.DEPLOY_PAGES != 'true'
+        env:
+          PUSH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          printf '%s\n' '# published as is: built by .github/workflows/deploy.yml on main' '[build]' '  publish = "."' '  command = "echo published as built"' > netlify.toml
+          git init -q -b site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Site built $(date -u +%Y-%m-%d) from ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" site
 
   deploy:
     needs: build
+    if: vars.DEPLOY_PAGES == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
