@@ -54,7 +54,7 @@ const REPOS_Q = `query($org: String!, $cursor: String) {
   organization(login: $org) {
     repositories(first: 100, after: $cursor, orderBy: {field: STARGAZERS, direction: DESC}) {
       pageInfo { hasNextPage endCursor }
-      nodes { name description stargazerCount isArchived isFork createdAt pushedAt
+      nodes { name description stargazerCount isArchived isFork visibility createdAt pushedAt
         defaultBranchRef { name } }
     }
   }
@@ -64,7 +64,10 @@ for (const org of ORGS) {
   for (let cursor = null; ;) {
     const r = (await gql(REPOS_Q, { org, cursor })).organization.repositories;
     for (const n of r.nodes) {
-      if (n.isFork || !n.defaultBranchRef) continue;
+      // public repositories only, whatever the token can see: a member's token
+      // also lists private ones (an internal articles repo, for one), and
+      // nothing from those may reach a public site
+      if (n.isFork || !n.defaultBranchRef || n.visibility !== "PUBLIC") continue;
       repos.push({ key: keyOf(org, n.name), org, name: n.name, desc: n.description || "", stars: n.stargazerCount, archived: n.isArchived, created: n.createdAt, pushed: n.pushedAt, branch: n.defaultBranchRef.name });
     }
     if (!r.pageInfo.hasNextPage) break;
@@ -85,16 +88,31 @@ let done = 0;
 await pool(repos, 8, async (r) => {
   const dir = dirOf(r);
   const url = `https://github.com/${r.org}/${r.name}.git`;
-  try {
-    if (!existsSync(dir)) await run(["clone", "--quiet", "--bare", "--filter=tree:0", url, dir]);
-    else await run(["-C", dir, "fetch", "--quiet", "--filter=tree:0", "origin", `+refs/heads/${r.branch}:refs/heads/${r.branch}`]);
-  } catch (e) {
-    console.error(`\n${r.key}: ${String(e.message).split("\n")[0]}`);
-    r.failed = true;
+  // a repository that drops out would take its people off the site for a
+  // week, so: three tries; then the copy already on disk, if there is one;
+  // and if there is none, the whole run fails and the last site stays up
+  for (let attempt = 1; ; attempt++) {
+    try {
+      if (!existsSync(dir)) await run(["clone", "--quiet", "--bare", "--filter=tree:0", url, dir]);
+      else await run(["-C", dir, "fetch", "--quiet", "--filter=tree:0", "origin", `+refs/heads/${r.branch}:refs/heads/${r.branch}`]);
+      break;
+    } catch (e) {
+      if (attempt < 3) { await new Promise((ok) => setTimeout(ok, 3000 * attempt)); continue; }
+      const why = String(e.message).split("\n")[0];
+      if (existsSync(join(dir, "HEAD"))) console.error(`\n${r.key}: could not update (${why}); using the copy on disk`);
+      else { console.error(`\n${r.key}: could not clone (${why})`); r.failed = true; }
+      break;
+    }
   }
   process.stdout.write(`\rsynced ${++done}/${repos.length}`);
 });
 console.log();
+
+const failed = repos.filter((r) => r.failed);
+if (failed.length) {
+  console.error(`giving up: ${failed.length} repositories could not be cloned (${failed.map((r) => r.key).join(", ")})`);
+  process.exit(1);
+}
 
 // ----------------------------------------------------------------- commits
 // One line per commit, merges left out (they credit whoever pressed the
