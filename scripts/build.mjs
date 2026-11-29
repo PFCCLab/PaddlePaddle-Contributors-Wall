@@ -428,11 +428,23 @@ const STAGE = (label) => {
       </div>`;
 };
 
+// the crew in boarding order: the one before, the roster, the one after
+function pager(c) {
+  const prev = cards[c.no - 2], next = cards[c.no];
+  // the visible words are the link's whole name, so voice control can say them
+  const link = (o, rel, zh) => `<a class="pg pg-${rel}" rel="${rel}" href="../${esc(o.id)}/"><span class="pg-arrow" aria-hidden="true">${rel === "prev" ? "←" : "→"}</span><span class="pg-who"><i>${zh} · No.${pad(o.no)}</i> <b>${esc(o.name)}</b></span></a>`;
+  return `<nav class="pager" aria-label="按登船顺序翻看">
+        ${prev ? link(prev, "prev", "上一位") : '<span class="pg"></span>'}
+        <a class="pg-home" href="../../#roster">返回名册</a>
+        ${next ? link(next, "next", "下一位") : '<span class="pg"></span>'}
+      </nav>`;
+}
+
 function cardPage(c) {
   const portsN = c.ports.length;
   const top = c.ports.slice(0, 3).map((p) => D.repos[p[0]].name);
   const desc = `${c.role.zh}。${ym(c.since)} 登船，在 ${portsN} 个飞桨仓库留下 ${num(c.c)} 次提交。`;
-  const share = `我是飞桨 PaddlePaddle 第 ${pad(c.no)} 号桨手：${c.role.zh}。众人划桨开大船。`;
+  const share = `飞桨 PaddlePaddle 第 ${pad(c.no)} 号桨手 ${c.name}：${c.role.zh}。众人划桨开大船。`;
   const years = new Date(c.last * 1000).getUTCFullYear() - new Date(c.since * 1000).getUTCFullYear() + 1;
   const data = { card: c, chart, totals };
   return `<!doctype html>
@@ -449,12 +461,28 @@ ${nav("../../", "card")}
     <div class="wrap cc">
       ${STAGE("翻到卡片另一面")}
       <div class="cc-acts">
-        <button class="btn btn-primary cc-save" type="button" hidden>保存卡片图片</button>
+        <button class="btn btn-primary cc-share" type="button" hidden aria-haspopup="dialog" data-text="${esc(share)}">分享卡片</button>
         <button class="btn btn-ghost cc-copy" type="button" hidden data-done="已复制">复制链接</button>
-        <button class="btn btn-ghost cc-share" type="button" hidden data-text="${esc(share)}">分享</button>
       </div>
+      ${pager(c)}
     </div>
   </section>
+
+  <dialog class="share" aria-labelledby="share-title">
+    <div class="share-inner">
+      <div class="share-head">
+        <h2 id="share-title">分享这张桨手证</h2>
+        <button class="icon-btn share-close" type="button" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+      </div>
+      <div class="share-poster"><img alt="" width="1080" height="1782"><span class="share-busy" aria-live="polite">正在生成分享海报…</span></div>
+      <p class="share-hint">在微信里长按图片，即可保存或发送给朋友。</p>
+      <div class="share-acts">
+        <button class="btn btn-primary share-send" type="button" hidden>发送给…</button>
+        <button class="btn btn-ghost share-save" type="button">保存图片</button>
+        <button class="btn btn-ghost share-copy" type="button" data-done="已复制">复制链接和文案</button>
+      </div>
+    </div>
+  </dialog>
 
   <section class="section">
     <div class="wrap narrow who">

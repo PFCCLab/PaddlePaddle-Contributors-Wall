@@ -126,7 +126,7 @@
     paint();
     env.face = await PPCard.face(c.pic);
     if (env.face) paint();
-    $(".cc-save").hidden = false;
+    $(".cc-share").hidden = false;
     $(".cc-copy").hidden = false;
   });
   // repaint when the card changes size (and once it first has one: a page
@@ -202,45 +202,118 @@
     turn();
   });
 
-  // save both faces, one above the other, on the page colour
-  $(".cc-save").addEventListener("click", async () => {
-    const k = 2;
-    const f = PPCard.composite(c, 0, env, k), b = PPCard.composite(c, 1, env, k);
-    const gap = 48 * k, padding = 56 * k;
-    const out = document.createElement("canvas");
-    out.width = f.width + padding * 2; out.height = f.height * 2 + gap + padding * 2;
-    const x = out.getContext("2d");
-    x.fillStyle = "#F0F3FF"; x.fillRect(0, 0, out.width, out.height);
-    x.shadowColor = "rgba(24,27,186,.28)"; x.shadowBlur = 40 * k; x.shadowOffsetY = 16 * k;
-    x.drawImage(f, padding, padding); x.drawImage(b, padding, padding + f.height + gap);
-    const a = document.createElement("a");
-    a.download = `paddle-crew-${pad(c.no, 5)}-${c.id}.png`;
-    try {
-      a.href = out.toDataURL("image/png");
-      a.click();
-    } catch (err) {
-      // a portrait that came without CORS headers taints the canvas; save without it
-      const keep = env.face; env.face = null;
-      const f2 = PPCard.composite(c, 0, env, k);
-      env.face = keep;
-      x.clearRect(0, 0, out.width, out.height); x.fillStyle = "#F0F3FF"; x.fillRect(0, 0, out.width, out.height);
-      x.drawImage(f2, padding, padding); x.drawImage(b, padding, padding + f.height + gap);
-      a.href = out.toDataURL("image/png"); a.click();
+  // ------------------------------------------------------------- share
+  // "Share" opens a panel holding a portrait poster: both faces, who it is,
+  // and a QR back to this page. The poster is an <img>, so in WeChat (which
+  // has no Web Share) a long press saves or forwards it; where the system
+  // share sheet takes files, "send" hands it the poster with words and link.
+  const SERIF = '"Songti SC", "STSong", "Source Han Serif SC", "Noto Serif SC", "Noto Serif CJK SC", "SimSun", serif';
+  const SANS = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif';
+  const MONO = 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace';
+  const INK = "#15184F";
+  const pageURL = () => location.href.split("#")[0].split("?")[0];
+  const shareBtn = $(".cc-share"), shareText = shareBtn.dataset.text;
+  const dialog = $("dialog.share"), posterBox = $(".share-poster"), posterImg = $("img", posterBox);
+  const fileName = `paddle-crew-${pad(c.no, 5)}-${c.id}.png`;
+  let posterBlob = null;
+  function drawPoster(withFace) {
+    const W = 1080, P = 60, cw = W - P * 2, k = cw / PPCard.W, ch = Math.round(PPCard.H * k);
+    const top = 210, y0 = top + ch * 2 + 40 + 72, H = y0 + 250;
+    const cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    const x = cv.getContext("2d");
+    const g = x.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#F7F5EF"); g.addColorStop(1, "#ECE9DF");
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.textBaseline = "alphabetic";
+    x.fillStyle = INK; x.font = `600 56px ${SERIF}`;
+    x.fillText("众人划桨开大船", P, 120);
+    x.fillStyle = "rgba(21,24,79,.55)"; x.font = `500 26px ${SANS}`;
+    x.fillText("飞桨 PaddlePaddle 贡献者墙", P, 166);
+    x.textAlign = "right"; x.fillStyle = "#2932E1"; x.font = `600 28px ${MONO}`;
+    x.fillText(`No.${pad(c.no, 5)}`, W - P, 120);
+    x.textAlign = "left";
+    const e2 = Object.assign({}, env, { face: withFace ? env.face : null });
+    const front = PPCard.composite(c, 0, e2, k), back = PPCard.composite(c, 1, e2, k);
+    x.save();
+    x.shadowColor = "rgba(24,27,186,.26)"; x.shadowBlur = 40; x.shadowOffsetY = 16;
+    x.drawImage(front, P, top); x.drawImage(back, P, top + ch + 40);
+    x.restore();
+    // who it is, and a QR back to this page
+    const qs = 190, qx = W - P - qs, qy = y0 - 18;
+    const maxW = qx - P - 40;
+    let size = 44;
+    do { x.font = `600 ${size}px ${SANS}`; } while (x.measureText(c.name).width > maxW && --size > 26);
+    x.fillStyle = INK;
+    x.fillText(c.name, P, y0 + 34);
+    const since = new Date(c.since * 1000).getUTCFullYear();
+    x.fillStyle = "rgba(21,24,79,.72)"; x.font = `500 27px ${SANS}`;
+    x.fillText(`${c.role.zh} · ${since} 年登船 · ${num(c.c)} 次提交`, P, y0 + 88);
+    x.fillStyle = "rgba(21,24,79,.5)"; x.font = `500 23px ${SANS}`;
+    x.fillText("扫码查看 TA 的桨手证", P, y0 + 140);
+    if (typeof qrcode === "function") {
+      const q = qrcode(0, "M"); q.addData(pageURL()); q.make();
+      const n = q.getModuleCount(), cell = (qs - 24) / n;
+      x.fillStyle = "#fff"; x.beginPath(); x.roundRect(qx, qy, qs, qs, 14); x.fill();
+      x.fillStyle = INK;
+      for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) if (q.isDark(r, col)) x.fillRect(qx + 12 + col * cell, qy + 12 + r * cell, cell + 0.4, cell + 0.4);
     }
-  });
-  // the system share sheet where there is one (WeChat and the rest on a phone);
-  // elsewhere "copy link" does the job, so the button stays hidden
-  const shareBtn = $(".cc-share");
-  if (navigator.share) {
-    shareBtn.hidden = false;
-    shareBtn.addEventListener("click", () => {
-      navigator.share({ title: document.title, text: shareBtn.dataset.text, url: location.href.split("#")[0] }).catch(() => {});
-    });
+    return cv;
   }
+  const toBlob = (cv) => new Promise((ok, no) => { try { cv.toBlob((b) => (b ? ok(b) : no(new Error("empty"))), "image/png"); } catch (e) { no(e); } });
+  async function makePoster() {
+    // a portrait served without CORS headers taints the canvas: then go without it
+    try { return await toBlob(drawPoster(true)); } catch { return toBlob(drawPoster(false)); }
+  }
+  const sendBtn = $(".share-send");
+  function setupSend() {
+    const file = new File([posterBlob], fileName, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      sendBtn.hidden = false; sendBtn.textContent = "发送给…";
+      sendBtn.onclick = () => navigator.share({ files: [file], title: document.title, text: `${shareText} ${pageURL()}` }).catch(() => {});
+    } else if (navigator.share) {
+      sendBtn.hidden = false; sendBtn.textContent = "发送链接…";
+      sendBtn.onclick = () => navigator.share({ title: document.title, text: shareText, url: pageURL() }).catch(() => {});
+    }
+  }
+  shareBtn.addEventListener("click", async () => {
+    dialog.showModal();
+    if (posterBlob) return;
+    posterBox.classList.add("busy");
+    posterBlob = await makePoster();
+    posterImg.src = URL.createObjectURL(posterBlob);
+    posterImg.alt = `${c.name}（桨手 No.${pad(c.no, 5)}）的分享海报：桨手证的正反两面，${c.role.zh}，${num(c.c)} 次提交，以及链接到这张卡的二维码`;
+    posterBox.classList.remove("busy");
+    setupSend();
+  });
+  $(".share-close").addEventListener("click", () => dialog.close());
+  // however it closes, focus goes back to the button that opened it
+  dialog.addEventListener("close", () => shareBtn.focus());
+  // a click on the dimmed backdrop closes the panel (Esc does by default)
+  dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+  $(".share-save").addEventListener("click", () => {
+    if (!posterBlob) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(posterBlob); a.download = fileName; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  });
+  const flash = (b, t) => { const was = b.textContent; b.textContent = t; setTimeout(() => { b.textContent = was; }, 1600); };
+  $(".share-copy").addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText(`${shareText}\n${pageURL()}`); flash(b, b.dataset.done); } catch { flash(b, "复制失败"); }
+  });
   $(".cc-copy").addEventListener("click", async (e) => {
     const b = e.currentTarget, t = b.textContent;
     try { await navigator.clipboard.writeText(location.href.split("#")[0]); b.textContent = b.dataset.done; } catch { b.textContent = "复制失败"; }
     setTimeout(() => { b.textContent = t; }, 1600);
+  });
+
+  // ← and → walk the crew in boarding order, unless the keys are busy elsewhere
+  addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.target.closest && e.target.closest("input, textarea, select, [contenteditable]")) return;
+    const to = e.key === "ArrowLeft" ? $('a[rel="prev"]') : e.key === "ArrowRight" ? $('a[rel="next"]') : null;
+    if (to) { e.preventDefault(); location.href = to.href; }
   });
 
   // ------------------------------------------------------------- ports

@@ -185,11 +185,19 @@
     }
     return bd < Math.max(10, cell * r.width) ? best : -1;
   }
-  function showTip(el, holder, px, py, html) {
+  // above the point when it fits (inside the panel, below the sticky nav),
+  // otherwise below it: near the top of the chart a tip above would be
+  // clipped by the panel or hidden under the nav
+  function showTip(el, holder, px, py, html, pyBelow = py) {
     el.innerHTML = html; el.hidden = false;
     const hr = holder.getBoundingClientRect();
+    const nav = document.querySelector(".nav");
+    const navBottom = nav ? nav.getBoundingClientRect().bottom : 0;
+    const h = el.offsetHeight, gap = 14;
+    const fitsAbove = py - h - gap >= 6 && hr.top + py - h - gap >= navBottom + 6;
     el.style.left = Math.min(hr.width - 130, Math.max(130, px)) + "px";
-    el.style.top = py + "px";
+    el.style.top = (fitsAbove ? py : pyBelow) + "px";
+    el.style.transform = fitsAbove ? `translate(-50%, calc(-100% - ${gap}px))` : `translate(-50%, ${gap}px)`;
   }
   crewCv.addEventListener("pointermove", (e) => {
     const i = nearest(e);
@@ -198,7 +206,8 @@
     crewCv.style.cursor = "pointer";
     const d = dots[i], r = crewCv.getBoundingClientRect();
     const img = d.r.pic ? `<img src="${esc(d.r.pic.replace(/s=240/, "s=80"))}" alt="" loading="lazy">` : `<span class="ph"></span>`;
-    showTip(tip, crewCv, d.x * r.width, d.y * r.height, `${img}<span><b>${esc(d.r.name)}</b><span class="no">No.${pad(d.r.no, 5)}</span> · <span>${esc(d.r.zh)}</span><br><span>${num(d.r.c)} 次提交 · ${d.r.top.map((ri) => esc(chart.repos[ri].name)).join(" · ")}</span></span>`);
+    const dotR = (cell * r.width) / 2;
+    showTip(tip, crewCv, d.x * r.width, d.y * r.height - dotR, `${img}<span><b>${esc(d.r.name)}</b><span class="no">No.${pad(d.r.no, 5)}</span> · <span>${esc(d.r.zh)}</span><br><span>${num(d.r.c)} 次提交 · ${d.r.top.map((ri) => esc(chart.repos[ri].name)).join(" · ")}</span></span>`, d.y * r.height + dotR);
   });
   crewCv.addEventListener("pointerleave", () => { hover = -1; tip.hidden = true; t0 = -1e9; frame(performance.now()); });
   crewCv.addEventListener("click", (e) => { const i = nearest(e); if (i >= 0) location.href = `c/${dots[i].r.id}/`; });
@@ -239,7 +248,7 @@
     if (ri !== seaHover) { seaHover = ri; drawSea(); }
     if (ri < 0) { seaTip.hidden = true; return; }
     const q = chart.repos[ri], p = PPCard.place(chart, seaRect, ri);
-    showTip(seaTip, seaCv, p.x, p.y - p.r, `<span><b>${esc(q.name)}</b><span>${esc(chart.seas[q.sea].zh)} · ${num(q.total)} 次提交 · ${num(crewCount.get(ri) || 0)} 位桨手</span><br><span class="no">点击筛选名册</span></span>`);
+    showTip(seaTip, seaCv, p.x, p.y - p.r - 4, `<span><b>${esc(q.name)}</b><span>${esc(chart.seas[q.sea].zh)} · ${num(q.total)} 次提交 · ${num(crewCount.get(ri) || 0)} 位桨手</span><br><span class="no">点击筛选名册</span></span>`, p.y + p.r + 4);
   });
   seaCv.addEventListener("pointerleave", () => { seaHover = -1; seaTip.hidden = true; drawSea(); });
   seaCv.addEventListener("click", (e) => {
