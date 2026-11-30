@@ -1,0 +1,96 @@
+# Rebuild the cards from fresh history every Monday (and on demand, and on
+# every push to main), then publish dist/ one of two ways:
+#
+#   default            force-push dist/ as a single commit to the `site`
+#                      branch; Netlify publishes it (see netlify.toml)
+#   DEPLOY_PAGES=true  deploy dist/ to GitHub Pages instead (set this
+#                      repository variable on a fork that serves the site
+#                      from Pages; Settings > Pages > Source: GitHub Actions)
+#
+# The workflow's own token is enough for public data; if GitHub's rate limit
+# ever bites, add a fine-grained token with public read access as the
+# repository secret CARDS_TOKEN and it will be used instead.
+name: Build and deploy
+
+on:
+  schedule:
+    - cron: "17 2 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GITHUB_TOKEN: ${{ secrets.CARDS_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # Commits-only clones of every repository, and what GitHub has told us
+      # (which account an email belongs to, who opened which PR), carried from
+      # run to run so each one fetches only what is new. These caches map
+      # emails to accounts, so they stay here and are never committed.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/paddle-src
+            .cache/identities.json
+            .cache/prs.json
+          key: history-${{ github.run_id }}
+          restore-keys: history-
+      - name: Fetch history
+        run: node scripts/fetch.mjs ~/paddle-src
+      - name: Tie unlinked authors to their accounts
+        run: node scripts/resolve.mjs ~/paddle-src
+      # Pages only: the site's root path (/<repo>/ on a project site)
+      - id: pages
+        if: vars.DEPLOY_PAGES == 'true'
+        uses: actions/configure-pages@v6
+      - name: Build
+        run: node scripts/build.mjs
+        env:
+          SITE_BASE: ${{ steps.pages.outputs.base_path }}/
+      - if: vars.DEPLOY_PAGES == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      # The built site as the one commit on `site`: replaced each run, so
+      # generated files never pile up in history. The workflow's own token
+      # pushes it (CARDS_TOKEN only reads).
+      - name: Publish to the site branch
+        if: vars.DEPLOY_PAGES != 'true'
+        env:
+          PUSH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          printf '%s\n' '# published as is: built by .github/workflows/deploy.yml on main' '[build]' '  publish = "."' '  command = "echo published as built"' > netlify.toml
+          git init -q -b site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Site built $(date -u +%Y-%m-%d) from ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" site
+
+  deploy:
+    needs: build
+    if: vars.DEPLOY_PAGES == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,6 @@
+# built by scripts/build.mjs, published by the workflow
+dist/
+# fetched history and GitHub answers: large, and they map emails to accounts
+.cache/
+.DS_Store
+node_modules/
