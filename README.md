@@ -61,6 +61,8 @@ node scripts/build.mjs        # 生成 dist/
 
 `dist/` 可以用任意静态服务器打开，比如 `python3 -m http.server -d dist`。`scripts/dev-sync.sh` 会构建 `dist/` 并同步到本地预览目录，同时附上审稿用的 `dev/lab.html`（`?ids=a,b&side=0|1|2` 并排渲染大图），这个页面不会进入部署产物。
 
+链接预览图是 `assets/og-zh.jpg` 和 `assets/og-en.jpg`（1200×630），由 `dev/og.html` 渲染：先用 `scripts/dev-sync.sh` 构建并在预览目录起一个静态服务器，再运行 `sh scripts/og-image.sh http://localhost:<端口>`（需要本机装有 Chrome）。所有页面共用这两张图，每个人自己的分享图是卡片页「分享卡片」生成的海报。
+
 首次抓取约 5 分钟，之后只增量更新。
 
 ## 部署
@@ -70,6 +72,8 @@ node scripts/build.mjs        # 生成 dist/
 3. 如需自定义域名，在 Pages 设置里填写即可。站内全部使用相对路径，挂在根域名或子路径下（`<org>.github.io/<repo>/`）都能用。
 
 工作流默认用自带的 `GITHUB_TOKEN` 读取公开数据。如果遇到频率限制，可以添加只读公开数据的 fine-grained token，作为仓库 secret `CARDS_TOKEN`。克隆和"邮箱→账号"缓存保存在 Actions 缓存里，不提交进仓库。
+
+链接预览（`og:image`、`twitter:card`、规范链接）需要完整网址：部署到 GitHub Pages 时自动使用 Pages 地址，否则读取仓库变量 `SITE_URL`，默认是 `https://contributors.pfcc.blog`。
 
 ## 无障碍
 

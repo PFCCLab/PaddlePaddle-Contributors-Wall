@@ -1,0 +1,42 @@
+<!doctype html>
+<!-- dev only: the 1200×630 link preview, rendered by scripts/og-image.sh.
+     ?lang=zh|en. The cards are the home page's: No.00001 and the featured
+     crew member's front, the busiest member's back. -->
+<html><head><meta charset="utf-8"><meta name="robots" content="noindex">
+<style>
+html,body{margin:0;width:1200px;height:630px;overflow:hidden}
+body{position:relative;font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;color:rgba(0,0,0,.86);
+ background:radial-gradient(110% 120% at 20% 10%,#fff 0,#f1f3fc 55%,#e4e8f8 100%)}
+body::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(59deg,transparent 0 13px,rgba(41,50,225,.06) 13px 14px);
+ -webkit-mask:radial-gradient(90% 90% at 80% 40%,#000 0,transparent 75%)}
+.copy{position:absolute;left:72px;top:92px;width:520px}
+.eyebrow{display:flex;align-items:center;gap:12px;font:600 17px/1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:#2932e1}
+.eyebrow::before{content:"";width:8px;height:20px;background:#2932e1;transform:skewX(-31deg);border-radius:1px}
+h1{margin:30px 0 0;font-size:92px;line-height:1.06;font-weight:600;letter-spacing:-.02em}
+h1 span{color:#2932e1}
+.sub{margin:22px 0 0;font:500 18px/1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.12em;color:rgba(0,0,0,.45)}
+.url{position:absolute;left:72px;bottom:64px;display:flex;align-items:center;gap:14px;font:600 24px/1 ui-monospace,"SF Mono",Menlo,monospace;color:#2932e1}
+.url i{width:44px;aspect-ratio:443/266;background:#2932e1;-webkit-mask:url(assets/mark.svg) center/contain no-repeat}
+.hand{position:absolute;right:-30px;top:70px;width:640px;height:520px}
+.hand canvas{position:absolute;width:520px;border-radius:3.9%/6.2%;box-shadow:0 40px 70px -30px rgba(24,27,186,.5),0 2px 8px rgba(0,0,0,.12)}
+.hand canvas:nth-child(1){left:0;top:150px;transform:rotate(-9deg)}
+.hand canvas:nth-child(2){left:120px;top:10px;transform:rotate(5deg)}
+.hand canvas:nth-child(3){left:100px;top:230px;transform:rotate(-2deg)}
+</style></head>
+<body>
+<div class="copy"><div class="eyebrow" id="eb"></div><h1 id="t"></h1><p class="sub" id="s"></p></div>
+<div class="url"><i></i><span>contributors.pfcc.blog</span></div>
+<div class="hand"></div>
+<script src="assets/vendor/qrcode.js"></script><script src="assets/card.js"></script><script>
+const en=new URLSearchParams(location.search).get("lang")==="en";
+document.documentElement.lang=en?"en":"zh-CN";
+eb.textContent=en?"PaddlePaddle · Every contributor":"飞桨 PaddlePaddle · 全生态贡献者";
+t.innerHTML=en?"Many hands,<br><span>one boat.</span>":"众人划桨，<br><span>开大船。</span>";
+s.textContent=en?"众人划桨开大船":"MANY HANDS, ONE BOAT.";
+(async()=>{await PPCard.ready;
+ const page=await (await fetch((en?"en/":"")+"index.html")).text();
+ const D=JSON.parse(page.match(/id="dir-data">([\s\S]*?)<\/script>/)[1]);
+ const faces=await Promise.all(D.hand.map(c=>PPCard.face(c.pic)));
+ D.hand.forEach((c,i)=>{const cv=PPCard.composite(c,i===1?1:0,{chart:D.chart,face:faces[i],link:"https://contributors.pfcc.blog/"},1.1);document.querySelector(".hand").appendChild(cv)});
+ document.title="done";})();
+</script></body></html>

@@ -65,6 +65,9 @@ jobs:
         run: node scripts/build.mjs
         env:
           SITE_BASE: ${{ steps.pages.outputs.base_path }}/
+          # whole addresses for link previews: a Pages fork's own, else the
+          # repository variable SITE_URL, else contributors.pfcc.blog
+          SITE_URL: ${{ steps.pages.outputs.base_url || vars.SITE_URL }}
       - if: vars.DEPLOY_PAGES == 'true'
         uses: actions/upload-pages-artifact@v5
         with:
