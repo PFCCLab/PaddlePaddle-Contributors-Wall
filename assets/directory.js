@@ -8,6 +8,9 @@
   const { num, pad } = PPCard;
   const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const EN = document.documentElement.lang === "en";
+  const L = (zh, en) => (EN ? en : zh);
+  const commits = (n) => L(`${num(n)} 次提交`, `${num(n)} commit${n === 1 ? "" : "s"}`);
   const live = document.createElement("div");
   live.className = "sr-only"; live.setAttribute("aria-live", "polite");
   document.body.appendChild(live);
@@ -19,7 +22,7 @@
   // back to where the jump was made from
   const back = document.createElement("button");
   back.className = "back-top"; back.type = "button";
-  back.innerHTML = '<span aria-hidden="true">↑</span><span class="bt-t">回到顶部</span>';
+  back.innerHTML = `<span aria-hidden="true">↑</span><span class="bt-t">${L("回到顶部", "Back to top")}</span>`;
   document.body.appendChild(back);
   const btText = $(".bt-t", back);
   let origin = null;
@@ -27,7 +30,7 @@
   addEventListener("scroll", onScroll, { passive: true });
   function jumpTo(target, from) {
     origin = from ? { y: window.scrollY, el: from } : null;
-    btText.textContent = origin ? "返回刚才的位置" : "回到顶部";
+    btText.textContent = origin ? L("返回刚才的位置", "Back to where you were") : L("回到顶部", "Back to top");
     target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
     const h = target.querySelector("h2");
     if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
@@ -43,7 +46,7 @@
       window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
       $(".nav .brand").focus({ preventScroll: true });
     }
-    setTimeout(() => { btText.textContent = "回到顶部"; onScroll(); }, 600);
+    setTimeout(() => { btText.textContent = L("回到顶部", "Back to top"); onScroll(); }, 600);
   });
 
   $(".theme").addEventListener("click", () => {
@@ -55,9 +58,9 @@
 
   // colour families for the wall: seven, not eleven, so they can be told apart
   const FAMILY = {
-    core: ["#2932E1", "框架"], vision: ["#1E9BFF", "视觉"], nlp: ["#8B5CF6", "语言与语音"], speech: ["#8B5CF6"],
-    deploy: ["#FF7A45", "部署"], science: ["#10B5A4", "科学、推荐与强化学习"], rec: ["#10B5A4"], rl: ["#10B5A4"],
-    tools: ["#F2B300", "工具、文档与测试"], docs: ["#F2B300"], infra: ["#F2B300"], pfcc: ["#D6336C", "PFCC 社区"], captain: ["#D9363E", "远洋船长（多片海域）"],
+    core: ["#2932E1", L("框架", "Core")], vision: ["#1E9BFF", L("视觉", "Vision")], nlp: ["#8B5CF6", L("语言与语音", "Language & speech")], speech: ["#8B5CF6"],
+    deploy: ["#FF7A45", L("部署", "Deployment")], science: ["#10B5A4", L("科学、推荐与强化学习", "Science, recsys & RL")], rec: ["#10B5A4"], rl: ["#10B5A4"],
+    tools: ["#F2B300", L("工具、文档与测试", "Tools, docs & tests")], docs: ["#F2B300"], infra: ["#F2B300"], pfcc: ["#D6336C", L("PFCC 社区", "PFCC community")], captain: ["#D9363E", L("远洋船长（多片海域）", "Ocean captains (many seas)")],
   };
 
   // -------------------------------------------------------------- hand
@@ -72,7 +75,7 @@
       cv.setAttribute("aria-hidden", "true");
       const a = document.createElement("a");
       a.href = `c/${c.id}/`;
-      a.setAttribute("aria-label", `桨手 No.${pad(c.no, 5)} ${c.name}，${c.role.zh}，${num(c.c)} 次提交。打开 TA 的卡片${i === 1 ? "（这里展示的是卡片背面）" : ""}`);
+      a.setAttribute("aria-label", L(`桨手 No.${pad(c.no, 5)} ${c.name}，${c.role.zh}，${num(c.c)} 次提交。打开 TA 的卡片${i === 1 ? "（这里展示的是卡片背面）" : ""}`, `Rower No.${pad(c.no, 5)} ${c.name}, ${c.role.en}, ${commits(c.c)}. Open their card${i === 1 ? " (its back is shown here)" : ""}`));
       a.appendChild(cv);
       hand.appendChild(a);
     });
@@ -82,7 +85,7 @@
   let rows = [];
   const byId = new Map();
   const crewCount = new Map(); // repo -> people
-  fetch("data/roster.json").then((r) => r.json()).then((list) => {
+  fetch(D.data + "roster.json").then((r) => r.json()).then((list) => {
     rows = list.map((r) => ({ id: r[0], login: r[1], gh: r[2], name: r[3], no: r[4], pic: r[5], zh: r[6], en: r[7], key: r[8], c: r[9], since: r[10], last: r[11], top: r[12], all: r[13] }));
     for (const r of rows) {
       byId.set(r.id, r);
@@ -91,9 +94,9 @@
     }
     PPCard.ready.then(() => { layoutCrew(); drawCrew(true); });
     crewCv.setAttribute("role", "img");
-    crewCv.setAttribute("aria-label", `全员墙：${num(rows.length)} 个点拼成飞桨标识，每个点是一位桨手，按登船先后排列，点越大提交越多。逐一查看请用下方名册。`);
+    crewCv.setAttribute("aria-label", L(`全员墙：${num(rows.length)} 个点拼成飞桨标识，每个点是一位桨手，按登船先后排列，点越大提交越多。逐一查看请用下方名册。`, `The crew wall: ${num(rows.length)} dots make the PaddlePaddle mark, one for each rower, in boarding order; bigger dots, more commits. Use the roster below to go through them one by one.`));
     seaCv.setAttribute("role", "img");
-    seaCv.setAttribute("aria-label", `生态海图：${chart.repos.filter((q) => q.x != null).length} 个仓库是 ${Object.keys(chart.seas).length} 片海里的岛，岛越大提交越多。要按仓库筛选名册，请用名册上方的仓库选择框。`);
+    seaCv.setAttribute("aria-label", L(`生态海图：${chart.repos.filter((q) => q.x != null).length} 个仓库是 ${Object.keys(chart.seas).length} 片海里的岛，岛越大提交越多。要按仓库筛选名册，请用名册上方的仓库选择框。`, `The chart: ${chart.repos.filter((q) => q.x != null).length} repositories as islands in ${Object.keys(chart.seas).length} seas; bigger islands, more commits. To filter the roster by repository, use the repository picker above the roster.`));
     buildPicker();
     drawSea();
     renderRoster();
@@ -129,7 +132,7 @@
     grid = new Map();
     dots.forEach((d, i) => { const key = Math.floor(d.x / cell) + "," + Math.floor(d.y / cell); if (!grid.has(key)) grid.set(key, []); grid.get(key).push(i); });
     const ul = $(".legend");
-    ul.innerHTML = `<li class="lg-note">点越大、越深，提交越多。按海域看：</li>` + Object.values(FAMILY).filter((f) => f[1]).map(([col, label]) => `<li><button type="button" data-col="${col}" aria-pressed="false"><b style="background:${col}"></b>${label}</button></li>`).join("");
+    ul.innerHTML = `<li class="lg-note">${L("点越大、越深，提交越多。按海域看：", "Bigger, deeper dots mean more commits. Show one sea:")}</li>` + Object.values(FAMILY).filter((f) => f[1]).map(([col, label]) => `<li><button type="button" data-col="${col}" aria-pressed="false"><b style="background:${col}"></b>${label}</button></li>`).join("");
     ul.addEventListener("pointerover", (e) => { const b = e.target.closest("button"); if (b && !pinned) { family = b.dataset.col; redraw(); } });
     ul.addEventListener("pointerleave", () => { if (!pinned) { family = null; redraw(); } });
     ul.addEventListener("click", (e) => {
@@ -207,7 +210,7 @@
     const d = dots[i], r = crewCv.getBoundingClientRect();
     const img = d.r.pic ? `<img src="${esc(d.r.pic.replace(/s=240/, "s=80"))}" alt="" loading="lazy">` : `<span class="ph"></span>`;
     const dotR = (cell * r.width) / 2;
-    showTip(tip, crewCv, d.x * r.width, d.y * r.height - dotR, `${img}<span><b>${esc(d.r.name)}</b><span class="no">No.${pad(d.r.no, 5)}</span> · <span>${esc(d.r.zh)}</span><br><span>${num(d.r.c)} 次提交 · ${d.r.top.map((ri) => esc(chart.repos[ri].name)).join(" · ")}</span></span>`, d.y * r.height + dotR);
+    showTip(tip, crewCv, d.x * r.width, d.y * r.height - dotR, `${img}<span><b>${esc(d.r.name)}</b><span class="no">No.${pad(d.r.no, 5)}</span> · <span>${esc(L(d.r.zh, d.r.en))}</span><br><span>${commits(d.r.c)} · ${d.r.top.map((ri) => esc(chart.repos[ri].name)).join(" · ")}</span></span>`, d.y * r.height + dotR);
   });
   crewCv.addEventListener("pointerleave", () => { hover = -1; tip.hidden = true; t0 = -1e9; frame(performance.now()); });
   crewCv.addEventListener("click", (e) => { const i = nearest(e); if (i >= 0) location.href = `c/${dots[i].r.id}/`; });
@@ -248,7 +251,7 @@
     if (ri !== seaHover) { seaHover = ri; drawSea(); }
     if (ri < 0) { seaTip.hidden = true; return; }
     const q = chart.repos[ri], p = PPCard.place(chart, seaRect, ri);
-    showTip(seaTip, seaCv, p.x, p.y - p.r - 4, `<span><b>${esc(q.name)}</b><span>${esc(chart.seas[q.sea].zh)} · ${num(q.total)} 次提交 · ${num(crewCount.get(ri) || 0)} 位桨手</span><br><span class="no">点击筛选名册</span></span>`, p.y + p.r + 4);
+    showTip(seaTip, seaCv, p.x, p.y - p.r - 4, `<span><b>${esc(q.name)}</b><span>${esc(L(chart.seas[q.sea].zh, chart.seas[q.sea].en))} · ${commits(q.total)} · ${L(`${num(crewCount.get(ri) || 0)} 位桨手`, `${num(crewCount.get(ri) || 0)} rowers`)}</span><br><span class="no">${L("点击筛选名册", "Click to filter the roster")}</span></span>`, p.y + p.r + 4);
   });
   seaCv.addEventListener("pointerleave", () => { seaHover = -1; seaTip.hidden = true; drawSea(); });
   seaCv.addEventListener("click", (e) => {
@@ -284,7 +287,7 @@
     const label = document.createElement("label");
     label.className = "repo-pick";
     const opts = chart.repos.map((q, i) => [i, q.name, crewCount.get(i) || 0]).filter((o) => o[2]).sort((a, b) => b[2] - a[2]);
-    label.innerHTML = `<span class="sr-only">按仓库筛选名册</span><select><option value="-1">全部仓库</option>${opts.map(([i, n, k]) => `<option value="${i}">${esc(n)}（${num(k)} 人）</option>`).join("")}</select>`;
+    label.innerHTML = `<span class="sr-only">${L("按仓库筛选名册", "Filter the roster by repository")}</span><select><option value="-1">${L("全部仓库", "All repositories")}</option>${opts.map(([i, n, k]) => `<option value="${i}">${esc(n)}${L(`（${num(k)} 人）`, ` (${num(k)})`)}</option>`).join("")}</select>`;
     $(".roster-bar").insertBefore(label, $(".roster-bar .tabs"));
     picker = $("select", label);
     picker.addEventListener("change", () => { repoFilter = +picker.value; renderRoster(); });
@@ -293,16 +296,16 @@
     if (!keep) shownN = 80;
     if (picker) picker.value = String(repoFilter);
     const out = filtered();
-    if (!keep) say(`找到 ${num(out.length)} 位桨手`);
+    if (!keep) say(L(`找到 ${num(out.length)} 位桨手`, `${num(out.length)} rower${out.length === 1 ? "" : "s"} found`));
     fbar.hidden = repoFilter < 0;
-    if (repoFilter >= 0) $(".filter-text", fbar).textContent = `在 ${chart.repos[repoFilter].name} 停靠过的 ${num(out.length)} 位桨手`;
+    if (repoFilter >= 0) $(".filter-text", fbar).textContent = L(`在 ${chart.repos[repoFilter].name} 停靠过的 ${num(out.length)} 位桨手`, `${num(out.length)} rower${out.length === 1 ? "" : "s"} who docked at ${chart.repos[repoFilter].name}`);
     list.innerHTML = out.slice(0, shownN).map((r) => {
       const img = r.pic ? `<img src="${esc(r.pic.replace(/s=240/, "s=64"))}" alt="" loading="lazy">` : `<span class="ph">${esc([...r.name][0].toUpperCase())}</span>`;
-      return `<li><a href="c/${esc(r.id)}/"><span class="no">${pad(r.no, 5)}</span><span class="who">${img}<span class="nm"><b>${esc(r.name)}</b><span>${r.gh ? "@" + esc(r.login) : "无 GitHub 账号"}</span></span></span><span class="role">${esc(r.zh)}</span><span class="pl">${r.top.map((ri) => `<code>${esc(chart.repos[ri].name)}</code>`).join("")}</span><span class="c">${num(r.c)}</span></a></li>`;
+      return `<li><a href="c/${esc(r.id)}/"><span class="no">${pad(r.no, 5)}</span><span class="who">${img}<span class="nm"><b>${esc(r.name)}</b><span>${r.gh ? "@" + esc(r.login) : L("无 GitHub 账号", "No GitHub account")}</span></span></span><span class="role">${esc(L(r.zh, r.en))}</span><span class="pl">${r.top.map((ri) => `<code>${esc(chart.repos[ri].name)}</code>`).join("")}</span><span class="c">${num(r.c)}</span></a></li>`;
     }).join("");
     empty.hidden = out.length > 0;
     moreBtn.hidden = out.length <= shownN;
-    moreBtn.textContent = `再看 ${num(Math.min(200, out.length - shownN))} 位（共 ${num(out.length)}）`;
+    moreBtn.textContent = L(`再看 ${num(Math.min(200, out.length - shownN))} 位（共 ${num(out.length)}）`, `Show ${num(Math.min(200, out.length - shownN))} more (${num(out.length)} in all)`);
   }
   moreBtn.addEventListener("click", () => { shownN += 200; renderRoster(true); });
   let it = 0;

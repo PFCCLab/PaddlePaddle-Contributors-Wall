@@ -59,6 +59,10 @@
     return t.join("") + "…";
   }
   const pad = (n, k) => String(n).padStart(k, "0");
+  // the page's language decides the card's words; seals stay in Chinese
+  const isEN = () => (document.documentElement.lang || "").toLowerCase().startsWith("en");
+  const L = (zh, en) => (isEN() ? en : zh);
+  const enYM = (t) => new Date(t * 1000).toLocaleString("en", { month: "short", year: "numeric", timeZone: "UTC" });
   const ym = (t, sep = ".") => { const d = new Date(t * 1000); return d.getUTCFullYear() + sep + pad(d.getUTCMonth() + 1, 2); };
   const ymd = (t) => new Date(t * 1000).toISOString().slice(0, 10).replace(/-/g, ".");
   const num = (n) => n.toLocaleString("en");
@@ -331,7 +335,7 @@
     x.fillText("PaddlePaddle", M + 70 + zw + 9, 77);
     x.font = `600 11.5px ${MONO}`;
     x.fillStyle = "rgba(255,255,255,.72)";
-    spaced(x, "桨手证 · CREW CARD", W - M, 74, 1.8, "right");
+    spaced(x, L("桨手证 · CREW CARD", "CREW CARD"), W - M, 74, 1.8, "right");
 
     // portrait
     const ax = M, ay = 160, as = 100;
@@ -368,22 +372,30 @@
     const name = fitText(x, c.name, 300, 40, 22, 600, SANS);
     x.fillText(name, M, 396);
     x.fillStyle = "rgba(255,255,255,.94)";
-    const zh = fitText(x, c.role.zh, 300, 19, 14, 500, SERIF);
-    x.fillText(zh, M, 430);
-    x.fillStyle = "rgba(255,255,255,.62)";
-    x.font = `500 11.5px ${MONO}`;
-    spaced(x, fitText(x, c.role.en.toUpperCase(), 290, 11.5, 9, 500, MONO), M, 452, 1.2);
+    if (isEN()) {
+      x.fillText(fitText(x, c.role.en, 300, 19, 13, 500, SANS), M, 430);
+    } else {
+      x.fillText(fitText(x, c.role.zh, 300, 19, 14, 500, SERIF), M, 430);
+      x.fillStyle = "rgba(255,255,255,.62)";
+      x.font = `500 11.5px ${MONO}`;
+      spaced(x, fitText(x, c.role.en.toUpperCase(), 290, 11.5, 9, 500, MONO), M, 452, 1.2);
+    }
 
     // stats along the bottom
-    const stats = [["登船", "SINCE", ym(c.since)], ["提交", "COMMITS", num(c.c)], ["港口", "PORTS", String(c.ports.length)], ["航龄", "YEARS", String(new Date(c.last * 1000).getUTCFullYear() - new Date(c.since * 1000).getUTCFullYear() + 1)]];
+    const stats = [["登船", "SINCE", isEN() ? enYM(c.since) : ym(c.since)], ["提交", "COMMITS", num(c.c)], ["港口", "PORTS", String(c.ports.length)], ["航龄", "YEARS", String(new Date(c.last * 1000).getUTCFullYear() - new Date(c.since * 1000).getUTCFullYear() + 1)]];
     stats.forEach(([z, e, v], i) => {
       const sx = M + i * 142;
       x.fillStyle = "rgba(255,255,255,.62)";
-      x.font = `500 12px ${SANS}`;
-      x.fillText(z, sx, 540);
-      const zw2 = x.measureText(z).width;
-      x.font = `500 9.5px ${MONO}`;
-      spaced(x, e, sx + zw2 + 6, 540, 1.2);
+      if (isEN()) {
+        x.font = `500 10.5px ${MONO}`;
+        spaced(x, e, sx, 540, 1.4);
+      } else {
+        x.font = `500 12px ${SANS}`;
+        x.fillText(z, sx, 540);
+        const zw2 = x.measureText(z).width;
+        x.font = `500 9.5px ${MONO}`;
+        spaced(x, e, sx + zw2 + 6, 540, 1.2);
+      }
       x.fillStyle = "#fff";
       x.font = `600 23px ${MONO}`;
       x.fillText(v, sx, 572);
@@ -391,7 +403,7 @@
     x.textAlign = "right";
     x.fillStyle = "rgba(255,255,255,.88)";
     x.font = `500 14px ${SANS}`;
-    x.fillText("众人划桨开大船", W - M, 572);
+    x.fillText(L("众人划桨开大船", "Many hands, one boat"), W - M, 572);
     x.fillStyle = "rgba(255,255,255,.6)";
     x.font = `500 12px ${MONO}`;
     x.fillText(c.gh ? "@" + c.login : c.login, W - M, 546);
@@ -492,23 +504,23 @@
     const firstRi = c.route[0], firstRepo = chart.repos[firstRi].name;
     const out = [];
     const add = (id, text, style, note, sub, hit) => out.push({ id, text, style, note, sub, hit });
-    add("name", nameSeal(c), "bai", c.name, c.role.zh, null);
-    add("board", ganzhi(y0) + "登船", "zhu", `${ganzhi(y0)}年登船`, `${ym(c.since)} · ${firstRepo}`, { kind: "repo", ri: firstRi });
-    if (y0 <= 2016) add("founding", "元老", "bai", "开源元老", "2016 年登船", null);
+    add("name", nameSeal(c), "bai", c.name, L(c.role.zh, c.role.en), null);
+    add("board", ganzhi(y0) + "登船", "zhu", L(`${ganzhi(y0)}年登船`, `Aboard in ${y0}`), `${L(ym(c.since), enYM(c.since))} · ${firstRepo}`, { kind: "repo", ri: firstRi });
+    if (y0 <= 2016) add("founding", "元老", "bai", L("开源元老", "Founding crew"), L("2016 年登船", "Aboard in 2016"), null);
     const hs = c.ev.filter((e) => e.k === "hackathon").sort((a, b) => (a.s || 99) - (b.s || 99));
     const hseal = (e) => e.s ? (cn(e.s).length === 1 ? `黑客${cn(e.s)}期` : `黑客${cn(e.s)}`) : "黑客松";
-    const hadd = (e) => add("h" + e.s, hseal(e), "zhu", e.s ? `第${cn(e.s)}期黑客松` : "飞桨黑客松", `${num(e.n)} 次提交${e.no.length ? ` · No.${e.no[0]}` : ""}`, { kind: "event", key: "hackathon:" + e.s });
+    const hadd = (e) => add("h" + e.s, hseal(e), "zhu", e.s ? L(`第${cn(e.s)}期黑客松`, `Hackathon S${e.s}`) : L("飞桨黑客松", "Paddle Hackathon"), `${L(`${num(e.n)} 次提交`, `${num(e.n)} commit${e.n === 1 ? "" : "s"}`)}${e.no.length ? ` · No.${e.no[0]}` : ""}`, { kind: "event", key: "hackathon:" + e.s });
     const numbered = hs.filter((e) => e.s);
     if (numbered.length) hadd(numbered[0]);
     if (numbered.length > 1) hadd(numbered[numbered.length - 1]);
     const camps = c.ev.filter((e) => e.k !== "hackathon").sort((a, b) => (COMMUNITY.includes(a.k) ? 0 : 1) - (COMMUNITY.includes(b.k) ? 0 : 1) || b.n - a.n);
-    const cadd = (e, i) => add(e.k, CAMP_SEAL[e.k] || chart.campaigns[e.k].zh.slice(0, 4), i % 2 ? "zhu" : "bai", chart.campaigns[e.k].zh, `${num(e.n)} 次提交`, { kind: "event", key: e.k });
+    const cadd = (e, i) => add(e.k, CAMP_SEAL[e.k] || chart.campaigns[e.k].zh.slice(0, 4), i % 2 ? "zhu" : "bai", L(chart.campaigns[e.k].zh, chart.campaigns[e.k].en), L(`${num(e.n)} 次提交`, `${num(e.n)} commit${e.n === 1 ? "" : "s"}`), { kind: "event", key: e.k });
     if (camps[0]) cadd(camps[0], 0);
     const T = [[5000, "五千桨"], [2000, "两千桨"], [1000, "千桨"], [500, "五百桨"], [100, "百桨"], [50, "五十桨"], [10, "十桨"], [1, "初桨"]].find((t) => c.c >= t[0]);
-    add("commits", T[1], "zhu", `${num(c.c)} 次提交`, "COMMITS", null);
+    add("commits", T[1], "zhu", L(`${num(c.c)} 次提交`, `${num(c.c)} commit${c.c === 1 ? "" : "s"}`), "COMMITS", null);
     const yrs = y1 - y0 + 1;
     if (yrs >= 2) add("years", yrs <= 10 ? `${cn(yrs)}载同舟` : `${cn(yrs)}载`, "bai", `${y0} — ${y1}`, `${yrs} YEARS`, null);
-    if (c.ports.length >= 3) add("ports", `${cn(c.ports.length)}港`, "zhu", `停靠 ${c.ports.length} 个仓库`, "PORTS", null);
+    if (c.ports.length >= 3) add("ports", `${cn(c.ports.length)}港`, "zhu", L(`停靠 ${c.ports.length} 个仓库`, `${c.ports.length} repositories`), "PORTS", null);
     hs.filter((e) => !e.s).forEach(hadd);
     numbered.slice(1, -1).forEach(hadd);
     camps.slice(1).forEach(cadd);
@@ -535,7 +547,7 @@
       }
     } else {
       const c = Math.min(w, h) * 0.07, pts = [];
-      const edge = (x0, y0, x1, y1) => { const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.round(L / 3)); for (let i = 0; i < n; i++) { const t = i / n; pts.push([x0 + (x1 - x0) * t + (g() - 0.5) * 0.7, y0 + (y1 - y0) * t + (g() - 0.5) * 0.7]); } };
+      const edge = (x0, y0, x1, y1) => { const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.round(len / 3)); for (let i = 0; i < n; i++) { const t = i / n; pts.push([x0 + (x1 - x0) * t + (g() - 0.5) * 0.7, y0 + (y1 - y0) * t + (g() - 0.5) * 0.7]); } };
       const l = -w / 2, r = w / 2, t = -h / 2, b = h / 2;
       edge(l + c, t, r - c, t); edge(r - c, t, r, t + c); edge(r, t + c, r, b - c); edge(r, b - c, r - c, b);
       edge(r - c, b, l + c, b); edge(l + c, b, l, b - c); edge(l, b - c, l, t + c); edge(l, t + c, l + c, t);
@@ -648,9 +660,9 @@
   // 平水 along the crest, and a curling wave over the busiest months.
   function tide(x, c, env, hits) {
     const months = env.chart.months;
-    const L = FI, Rt = W - FI, B = H - FI, base = 15, top = 168;
+    const LEFT = FI, Rt = W - FI, B = H - FI, base = 15, top = 168;
     const lean = Math.tan(31 * Math.PI / 180);
-    const pitch = (Rt - L - 14) / months;
+    const pitch = (Rt - LEFT - 14) / months;
     const by = new Map(c.months);
     const max = Math.max(1, ...c.months.map((m) => m[1]));
     const hOf = (n) => base + (n ? 8 + (top - base - 8) * Math.sqrt(n / max) : 0);
@@ -659,7 +671,7 @@
     const stripes = [];
     for (let i = -4; i < months + 26; i++) {
       const n = i >= 0 && i < months ? by.get(i) || 0 : 0;
-      stripes.push({ i, n, h: hOf(n), bx: L + 2 + i * pitch });
+      stripes.push({ i, n, h: hOf(n), bx: LEFT + 2 + i * pitch });
     }
     // the stripes, then a paper hairline down each one's leading edge
     for (const s of stripes) {
@@ -721,7 +733,8 @@
       x.font = `500 11px ${SERIF}`;
       const right = px > W - 170;
       x.textAlign = right ? "right" : "left";
-      x.fillText(`${Math.floor(mm / 12)} 年 ${mm % 12 + 1} 月 · ${num(s.n)} 桨`, px + (right ? -14 : 14), py);
+      const when = new Date(Date.UTC(Math.floor(mm / 12), mm % 12, 15)).getTime() / 1000;
+      x.fillText(L(`${Math.floor(mm / 12)} 年 ${mm % 12 + 1} 月 · ${num(s.n)} 桨`, `${enYM(when)} · ${num(s.n)} strokes`), px + (right ? -14 : 14), py);
       x.textAlign = "left";
     }
   }
@@ -753,22 +766,23 @@
     // title, and the voyage in Chinese dates
     x.fillStyle = SINK;
     x.font = `600 25px ${SERIF}`;
-    x.fillText("航海日志", X0, 86);
-    const tw = x.measureText("航海日志").width;
+    const title = L("航海日志", "Logbook");
+    x.fillText(title, X0, 86);
+    const tw = x.measureText(title).width;
     x.fillStyle = "rgba(21,24,79,.45)";
     x.font = `600 9.5px ${MONO}`;
-    spaced(x, "LOGBOOK", X0 + tw + 12, 85, 1.8);
+    if (!isEN()) spaced(x, "LOGBOOK", X0 + tw + 12, 85, 1.8);
     x.fillStyle = "rgba(21,24,79,.62)";
     x.font = `500 12.5px ${SERIF}`;
-    x.fillText(fitText(x, `${c.name} · 桨手 No.${pad(c.no, 5)}`, 520, 12.5, 10, 500, SERIF), X0, 109);
+    x.fillText(fitText(x, `${c.name} · ${L("桨手", "Rower")} No.${pad(c.no, 5)}`, 520, 12.5, 10, 500, SERIF), X0, 109);
     x.textAlign = "right";
     x.fillStyle = SINK;
     x.font = `500 13.5px ${SERIF}`;
-    x.fillText(`${cnDate(c.since)} — ${cnDate(c.last)}`, X1, 86);
+    x.fillText(L(`${cnDate(c.since)} — ${cnDate(c.last)}`, `${enYM(c.since)} — ${enYM(c.last)}`), X1, 86);
     x.fillStyle = BLUE;
     x.font = `500 12.5px ${SERIF}`;
     const yrs = year(c.last) - year(c.since) + 1;
-    x.fillText(`${cn(yrs)}载 · ${cn(Math.min(c.ports.length, 99))}港 · ${num(c.c)} 桨`, X1, 109);
+    x.fillText(L(`${cn(yrs)}载 · ${cn(Math.min(c.ports.length, 99))}港 · ${num(c.c)} 桨`, `${yrs} year${yrs === 1 ? "" : "s"} · ${c.ports.length} port${c.ports.length === 1 ? "" : "s"} · ${num(c.c)} stroke${c.c === 1 ? "" : "s"}`), X1, 109);
     x.textAlign = "left";
 
     // the first stroke, set as an inscription
@@ -776,10 +790,12 @@
       const [ri, at, text] = c.first;
       x.fillStyle = BLUE;
       x.font = `600 13px ${SERIF}`;
-      x.fillText("第一桨", X0, 150);
+      const head = L("第一桨", "First stroke");
+      x.fillText(head, X0, 150);
+      const hw = x.measureText(head).width;
       x.fillStyle = "rgba(21,24,79,.5)";
       x.font = `500 10px ${MONO}`;
-      x.fillText(`${ymd(at)} · ${env.chart.repos[ri].name}`, X0 + 50, 149.5);
+      x.fillText(`${ymd(at)} · ${env.chart.repos[ri].name}`, X0 + hw + 11, 149.5);
       x.fillStyle = SINK;
       const q = fitText(x, `“${text}”`, 690, 19, 13, "italic 500", SERIF);
       x.fillText(q, X0, 178);
@@ -807,60 +823,61 @@
     x.fillStyle = SINK;
     x.font = `600 11.5px ${SERIF}`;
     x.textAlign = "center";
-    x.fillText("扫码验真", qx + qs / 2, qy + qs + 20);
+    x.fillText(L("扫码验真", "Scan to verify"), qx + qs / 2, qy + qs + 20);
     x.fillStyle = "rgba(21,24,79,.45)";
     x.font = `600 8.5px ${MONO}`;
-    spaced(x, "SCAN TO VERIFY", qx + qs / 2, qy + qs + 34, 1.3, "center");
+    if (!isEN()) spaced(x, "SCAN TO VERIFY", qx + qs / 2, qy + qs + 34, 1.3, "center");
     x.textAlign = "left";
 
     // the seal in full, and the motto
     x.fillStyle = "rgba(21,24,79,.5)";
     x.font = `600 10.5px ${SERIF}`;
-    x.fillText("封印", X0, 352);
+    const sealWord = L("封印", "Seal");
+    x.fillText(sealWord, X0, 352);
+    const sw = x.measureText(sealWord).width;
     x.font = `500 10px ${MONO}`;
-    let px = X0 + 30;
+    let px = X0 + sw + 8;
     const sum = c.sum || "";
     for (let i = 0; i < 8; i++) px += spaced(x, sum.slice(i * 8, i * 8 + 8), px, 352, 0.5) + 9;
     x.textAlign = "right";
     x.fillStyle = SINK;
     x.font = `600 14px ${SERIF}`;
-    x.fillText("众人划桨开大船", X1, 353);
+    x.fillText(L("众人划桨开大船", "Many hands, one boat"), X1, 353);
     x.textAlign = "left";
 
     tide(x, c, env, hits);
   }
   // ---------------------------------------------------------------- render
-  function draw(L, c, side, env, k) {
+  function draw(layers, c, side, env, k) {
     const hits = [];
     const prep = (x) => { x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, W, H); };
-    prep(L.base); prep(L.chart); prep(L.ink);
-    if (side === 0) { frontBase(L.base); frontChart(L.chart, c, env, hits); frontInk(L.ink, c, env, k); }
-    else { backBase(L.base, c); backInk(L.ink, c, env, k, hits); }
+    prep(layers.base); prep(layers.chart); prep(layers.ink);
+    if (side === 0) { frontBase(layers.base); frontChart(layers.chart, c, env, hits); frontInk(layers.ink, c, env, k); }
+    else { backBase(layers.base, c); backInk(layers.ink, c, env, k, hits); }
     return hits;
   }
   const HITS = [[], []];
   function render(canvases, c, side, env, width) {
     if (!(width > 0)) return;
     const k = (width / W) * Math.min(3, window.devicePixelRatio || 1);
-    const L = {};
+    const layers = {};
     for (const key of ["base", "chart", "ink"]) {
       const cv = canvases[key];
       cv.width = Math.round(W * k); cv.height = Math.round(H * k);
-      L[key] = cv.getContext("2d");
+      layers[key] = cv.getContext("2d");
     }
-    HITS[side] = draw(L, c, side, env, k);
+    HITS[side] = draw(layers, c, side, env, k);
   }
   function composite(c, side, env, k) {
     const out = document.createElement("canvas");
     out.width = Math.round(W * k); out.height = Math.round(H * k);
     const x = out.getContext("2d");
-    const L = {};
-    const layers = ["base", "chart", "ink"].map(() => { const cv = document.createElement("canvas"); cv.width = out.width; cv.height = out.height; return cv; });
-    L.base = layers[0].getContext("2d"); L.chart = layers[1].getContext("2d"); L.ink = layers[2].getContext("2d");
-    draw(L, c, side, env, k);
+    const sheets = ["base", "chart", "ink"].map(() => { const cv = document.createElement("canvas"); cv.width = out.width; cv.height = out.height; return cv; });
+    const layers = { base: sheets[0].getContext("2d"), chart: sheets[1].getContext("2d"), ink: sheets[2].getContext("2d") };
+    draw(layers, c, side, env, k);
     x.save();
     x.scale(k, k); rr(x, 0, 0, W, H, R); x.clip(); x.setTransform(1, 0, 0, 1, 0, 0);
-    for (const cv of layers) x.drawImage(cv, 0, 0);
+    for (const cv of sheets) x.drawImage(cv, 0, 0);
     x.restore();
     return out;
   }
@@ -877,5 +894,5 @@
     return best;
   }
 
-  window.PPCard = { waves, sealsOf, seal, sealBox, ready, face, render, composite, hit, chart: drawChart, mark, W, H, BLUE, num, ym, ymd, pad, hash, seeded, place, MARK: () => ({ d: MARK_D, w: MARK_W, h: MARK_H }) };
+  window.PPCard = { L, isEN, enYM, waves, sealsOf, seal, sealBox, ready, face, render, composite, hit, chart: drawChart, mark, W, H, BLUE, num, ym, ymd, pad, hash, seeded, place, MARK: () => ({ d: MARK_D, w: MARK_W, h: MARK_H }) };
 })();
