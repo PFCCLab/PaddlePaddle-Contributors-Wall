@@ -1,0 +1,2 @@
+PaddleDetection 3112747d737c30c90d7ca73fc1cea97def95713e
+models c2b7ec5d4255b618818e339debdfa29a98bc0364

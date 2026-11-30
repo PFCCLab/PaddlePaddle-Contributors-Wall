@@ -1,0 +1,2 @@
+PaddleHub 57d9f5dd665e448ce0bbc1be05299ca0edc344dc
+PaddleX d899a2dc8c78921a3e850a07191526a15a51fcca

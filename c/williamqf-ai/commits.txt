@@ -1,0 +1,3 @@
+PaddleOCR 2bd552c801b81a0859efcc489d218e9199974f6a
+community f931e8eb98cb3b570eea2dd6feb6fde8bc45dcc8
+community 4159b6e24f255b317e0b9dfb040a37a268bd8f17

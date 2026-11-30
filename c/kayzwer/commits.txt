@@ -1,0 +1,2 @@
+Paddle-Lite 5914f5dd7c1e9dee34ca3249c5f312f5df72c2a5
+PaddleOCR 78ddaa44a0552cdd292ab664395d1b68b4a30c1a

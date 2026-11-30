@@ -1,0 +1,3 @@
+PaddleOCR 49d1a595728ef78bf3f4c82399389c4392754fc1
+PaddleDetection 1632c27dcc10df787ac68fecc5bde86b296dc4a0
+community cdd139cd514dabef97f5aa2e32de4b6f8363f4a5

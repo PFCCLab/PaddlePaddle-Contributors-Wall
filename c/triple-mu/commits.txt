@@ -1,0 +1,4 @@
+PaddleDetection b02d2d9c658cfcde9558faee620d3bef8a3013c6
+FastDeploy 8ac9354498348b2b090f6f76cfada3565efce15a
+FlyCV ac6168b23fbfe58021f078b468d3ddabcedd327b
+FlyCV bb5281758eebb5e5eb3ed4707d88ac6648c53573

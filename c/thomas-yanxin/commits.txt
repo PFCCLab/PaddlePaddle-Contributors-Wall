@@ -1,0 +1,3 @@
+PaddleNLP b44fe5e82825f42398a9af5d06c0785370ecad7d
+PaddleClas 1750d3cabd3be53bcae35dc0a24c034af9ae85a7
+PaddleClas 9fc34eef83c6e4c7cd22729157bdca2559b4d98a
