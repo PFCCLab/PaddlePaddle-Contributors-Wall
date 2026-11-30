@@ -404,20 +404,44 @@ const ICON_THEME = `<svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><cir
 // the repository that built this copy (set in GitHub Actions), so a fork's
 // site links to the fork's code
 const REPO = `https://github.com/${process.env.GITHUB_REPOSITORY || "PFCCLab/PaddlePaddle-Contributors-Wall"}`;
+// where the site is served, for the links that leave it: link previews need
+// whole addresses (the workflow passes a Pages fork's own)
+const SITE_URL = (process.env.SITE_URL || "https://contributors.pfcc.blog").replace(/\/+$/, "");
 const ICON_GH = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2 0-.3-.5-1.5.2-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/></svg>`;
 // indentation is for reading the templates, not for shipping: leading
 // whitespace goes, except inside <pre>
 const tidy = (html) => html.split(/(<pre[\s\S]*?<\/pre>)/).map((part, i) => (i % 2 ? part : part.replace(/\n[ \t]+/g, "\n"))).join("");
 
-function head({ title, desc, root }) {
+// `path` is the page's place in either language: "" for the front page,
+// "c/<id>/" for a card. Every page shares the one preview image per language;
+// a person's own picture is the poster they share from their card.
+function head({ title, desc, root, path }) {
+  const zh = `${SITE_URL}/${path}`, enUrl = `${SITE_URL}/en/${path}`;
+  const url = L(zh, enUrl);
+  const image = `${SITE_URL}/assets/og-${L("zh", "en")}.jpg?v=${V}`;
+  const imageAlt = L("三张飞桨桨手证叠放：正面是共享海图，背面是海水江崖与朱印。众人划桨，开大船。",
+    "Three PaddlePaddle crew cards: fronts with the shared sea chart, a back with waves and red seals. Many hands, one boat.");
   return `<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}">
 <meta name="color-scheme" content="light dark">
+<link rel="canonical" href="${url}">
+<link rel="alternate" hreflang="zh-CN" href="${zh}">
+<link rel="alternate" hreflang="en" href="${enUrl}">
+<link rel="alternate" hreflang="x-default" href="${zh}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="${L("飞桨贡献者", "PaddlePaddle Contributors")}">
+<meta property="og:url" content="${url}">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:locale" content="${L("zh_CN", "en_US")}">
+<meta property="og:image" content="${image}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(imageAlt)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image:alt" content="${esc(imageAlt)}">
 <link rel="icon" href="${root}assets/favicon.png">
 ${THEME}
 <link rel="stylesheet" href="${root}assets/site.css?v=${V}">`;
@@ -493,7 +517,7 @@ function cardPage(c) {
   return tidy(`<!doctype html>
 <html lang="${L("zh-CN", "en")}">
 <head>
-${head({ title: L(`${c.name} · 飞桨桨手 No.${pad(c.no)}`, `${c.name} · PaddlePaddle crew No.${pad(c.no)}`), desc, root })}
+${head({ title: L(`${c.name} · 飞桨桨手 No.${pad(c.no)}`, `${c.name} · PaddlePaddle crew No.${pad(c.no)}`), desc, root, path: `c/${c.id}/` })}
 </head>
 <body class="page-card">
 <a class="skip" href="#main">${L("跳到正文", "Skip to content")}</a>
@@ -625,7 +649,7 @@ function directoryPage() {
   return tidy(`<!doctype html>
 <html lang="${L("zh-CN", "en")}">
 <head>
-${head({ title: L("贡献者 · 飞桨 PaddlePaddle", "Contributors · PaddlePaddle"), desc: L(`众人划桨开大船。在飞桨 ${totals.repos} 个开源仓库里留下过提交的 ${num(totals.people)} 位桨手，每人一张船员证。`, `Many hands, one boat. All ${num(totals.people)} people who have landed a commit in PaddlePaddle's ${totals.repos} open-source repositories, each with a crew card.`), root })}
+${head({ title: L("贡献者 · 飞桨 PaddlePaddle", "Contributors · PaddlePaddle"), desc: L(`众人划桨开大船。在飞桨 ${totals.repos} 个开源仓库里留下过提交的 ${num(totals.people)} 位桨手，每人一张船员证。`, `Many hands, one boat. All ${num(totals.people)} people who have landed a commit in PaddlePaddle's ${totals.repos} open-source repositories, each with a crew card.`), root, path: "" })}
 </head>
 <body class="page-dir">
 <a class="skip" href="#main">${L("跳到正文", "Skip to content")}</a>
