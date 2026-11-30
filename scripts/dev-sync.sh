@@ -4,6 +4,8 @@
 # to the mirror only, never to dist/.
 set -e
 cd "$(dirname "$0")/.."
+# a syntax error in a script must stop here, not reach the site
+for f in assets/*.js scripts/*.mjs; do node --check "$f"; done
 node scripts/build.mjs "$@"
 rsync -a --delete dist/ /private/tmp/paddle-cards-site/
 cp dev/lab.html /private/tmp/paddle-cards-site/_lab.html

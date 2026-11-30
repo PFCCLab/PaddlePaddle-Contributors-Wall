@@ -51,6 +51,8 @@ jobs:
             .cache/prs.json
           key: history-${{ github.run_id }}
           restore-keys: history-
+      - name: Check the scripts parse
+        run: for f in assets/*.js scripts/*.mjs; do node --check "$f"; done
       - name: Fetch history
         run: node scripts/fetch.mjs ~/paddle-src
       - name: Tie unlinked authors to their accounts
