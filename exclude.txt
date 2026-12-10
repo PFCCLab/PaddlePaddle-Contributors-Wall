@@ -1,0 +1,4 @@
+# People who asked not to have a crew card. One per line: a GitHub login, or
+# the card's id (the last part of its address, /c/<id>/). Lines starting with #
+# are notes. They are left out at the next build; everyone else keeps their
+# number and their address.

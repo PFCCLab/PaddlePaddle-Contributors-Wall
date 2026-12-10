@@ -307,6 +307,31 @@ for (const c of [...cards].sort((a, b) => b.gh - a.gh || a.no - b.no)) {
   c.id = id;
   ids.set(id, c);
 }
+// people who asked not to have a card (exclude.txt: a GitHub login or a card
+// id on each line). They leave after the numbering, so everyone else keeps
+// their number and their address
+const EXCLUDE_FILE = join(ROOT, "exclude.txt");
+const EXCLUDE = new Set(existsSync(EXCLUDE_FILE) ? readFileSync(EXCLUDE_FILE, "utf8").split("\n").map((l) => l.replace(/#.*/, "").trim().toLowerCase()).filter(Boolean) : []);
+{
+  const out = cards.filter((c) => EXCLUDE.has(c.id.toLowerCase()) || (c.gh && EXCLUDE.has(c.login.toLowerCase())));
+  for (const c of out) { cards.splice(cards.indexOf(c), 1); manifests.delete(c); }
+  if (out.length) console.log(`  ${out.length} left out on request (exclude.txt)`);
+}
+// the roster's own order is by name, A to Z, so that no one is ranked. A name
+// in Chinese files under the first letter of its pinyin; an accented letter
+// under its plain one; whatever starts with neither goes under #
+const AZ = new Intl.Collator(["zh-Hans-u-co-pinyin"], { sensitivity: "base", numeric: true });
+const LATIN = new Intl.Collator("en", { sensitivity: "base" });
+const PINYIN = [..."阿八嚓哒妸发旮哈讥咔垃痳拏噢妑七呥扨它穵夕丫帀"], PINYIN_AT = [..."ABCDEFGHJKLMNOPQRSTWXYZ"], ABC = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+function letterOf(name) {
+  const ch = [...name.trim()][0] || "", a = ch.normalize("NFD")[0]?.toUpperCase() || "";
+  if (a >= "A" && a <= "Z") return a;
+  if (/\p{Script=Latin}/u.test(ch)) return ABC.find((l) => LATIN.compare(ch, l) === 0) || "#";
+  if (/\p{Script=Han}/u.test(ch)) { let l = "#"; PINYIN.forEach((p, i) => { if (AZ.compare(ch, p) >= 0) l = PINYIN_AT[i]; }); return l; }
+  return "#";
+}
+for (const c of cards) c.letter = letterOf(c.name);
+[...cards].sort((a, b) => (a.letter === "#") - (b.letter === "#") || (a.letter < b.letter ? -1 : a.letter > b.letter ? 1 : 0) || AZ.compare(a.name, b.name) || a.no - b.no).forEach((c, i) => { c.az = i; });
 console.log(`${cards.length} cards, ${cards.filter((c) => !c.gh).length} without a GitHub account`);
 
 // -------------------------------------------------------------------- chart
@@ -465,6 +490,8 @@ function nav(root, here, alt) {
   </div>
 </nav>`;
 }
+// where to ask for a card to be taken down or put right: an issue, with the words filled in
+const REMOVAL = () => `${REPO}/issues/new?title=${encodeURIComponent(L("桨手证：移除或更正我的卡片", "Crew card: remove or correct my card"))}&body=${encodeURIComponent(L("卡片地址或 GitHub 账号：\n\n我希望：移除 / 更正（请说明哪里不对；附一条你的提交链接即可，请不要贴邮箱）", "Card address or GitHub login:\n\nI would like it: removed / corrected (say what is wrong; a link to one of your commits is enough, and please do not post an email address)"))}`;
 function foot() {
   return `<footer class="foot">
   <div class="wrap foot-inner">
@@ -636,13 +663,14 @@ const FEATURED = "SigureMo";
 function directoryPage() {
   const en = LANG === "en";
   const root = en ? "../" : "";
-  // the hand in the hero: the first to board, the busiest (shown turned
-  // over), and in front a featured crew member (FEATURED; the newest arrival
-  // if that login is not on the roster)
-  const byC = [...cards].sort((a, b) => b.c - a.c);
+  // the hand in the hero: the first to board; turned over, a crew member drawn
+  // afresh by each build (no one is there for the size of their count); and in
+  // front a featured one (FEATURED; the newest arrival if that login is gone)
   const featured = cards.find((c) => c.gh && c.login.toLowerCase() === FEATURED.toLowerCase())
     || [...cards].reverse().find((c) => c.gh && c.c >= 3) || cards[cards.length - 1];
-  const pick = [cards[0], byC.find((c) => c.no !== 1 && c.gh && c !== featured), featured].filter(Boolean);
+  const pool = cards.filter((c) => c.gh && c.no !== 1 && c !== featured && c.c >= 30 && !/bot|coder$|-ai$/i.test(c.login));
+  const drawn = pool[hash(totals.fetched + "#hand") % pool.length] || cards[cards.length - 1];
+  const pick = [cards[0], drawn, featured].filter(Boolean);
   const hand = pick.map((c) => ({ ...c, lines: [] }));
   const seas = Object.keys(SEAS).length;
   const sub = (zh, enw) => (en ? enw : `${zh} <i lang="en">${enw}</i>`);
@@ -665,7 +693,8 @@ ${nav(en ? "./" : "", "dir", en ? "../" : "en/")}
         <p class="hero-lede">${L(`从 2016 年开源至今，在飞桨 ${totals.repos} 个仓库里留下过提交的每一个人，按登船先后编号，每人一张船员证：正面是全生态共享的一张海图，点亮你停靠过的岛屿和你的航线；背面是一幅海水江崖，每月一道立水，高低就是那个月的提交；再钤一排朱印：名章、登船那年的干支、黑客松与技术专项。还有你的第一条提交，和由全部提交算出的封印。`,
     `Everyone who has landed a commit in PaddlePaddle's ${totals.repos} repositories since it went open source in 2016, numbered in the order they came aboard, each with a crew card. On the front, the one chart of the whole ecosystem that every card shares, lit where you have docked and traced with your route. On the back, a sea of 海水江崖 waves, one slanted stripe a month as tall as that month's commits, and a row of carved seals: your name, the year you came aboard, hackathons and campaigns. And your first commit, and a seal computed from all of them.`)}</p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="c/${esc(cards[0].id)}/">${L("看 No.00001", "See No.00001")} <span aria-hidden="true">→</span></a>
+          <a class="btn btn-primary" id="draw" href="c/${esc(drawn.id)}/">${L("随机看一位桨手", "Meet a rower at random")} <span aria-hidden="true">→</span></a>
+          <a class="btn btn-ghost" href="#roster">${L("找我的卡", "Find my card")}</a>
           <a class="btn btn-ghost" href="https://github.com/PaddlePaddle/community">${L("成为贡献者", "Become a contributor")}</a>
         </div>
       </div>
@@ -714,23 +743,25 @@ ${nav(en ? "./" : "", "dir", en ? "../" : "en/")}
     <div class="wrap">
       <div class="section-head">
         <span class="eyebrow">${L("名册 Roster", "Roster")}</span>
-        <h2 class="section-title">${L("每一位桨手，按登船先后。", "Every rower, in the order they came aboard.")}</h2>
+        <h2 class="section-title">${L("每一位桨手，按名字的字母顺序。", "Every rower, in alphabetical order.")}</h2>
       </div>
       <div class="roster-bar">
-        <label class="search"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input type="search" placeholder="${L("名字、账号、编号、仓库或称号…", "Name, handle, number, repository or title…")}" aria-label="${L("查找桨手：名字、GitHub 账号、编号、仓库或称号", "Find a rower: name, GitHub handle, number, repository or title")}" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+        <label class="search"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input type="search" placeholder="${L("名字、账号、编号、仓库或称号…", "Name, handle, number, repository or title…")}" aria-label="${L("查找桨手：名字、GitHub 账号、编号、仓库或称号", "Find a rower: name, GitHub handle, number, repository or title")}" autocomplete="off" spellcheck="false" aria-keyshortcuts="Control+K Meta+K"><kbd aria-hidden="true">Ctrl K</kbd></label>
         <div class="tabs" role="group" aria-label="${L("排序方式", "Sort by")}">
-          <button type="button" data-sort="no" aria-pressed="true">${L("登船", "Boarded")}</button>
-          <button type="button" data-sort="c" aria-pressed="false">${L("提交", "Commits")}</button>
-          <button type="button" data-sort="last" aria-pressed="false">${L("最近", "Latest")}</button>
+          <button type="button" data-sort="az" aria-pressed="true">${L("字母 A–Z", "A–Z")}</button>
+          <button type="button" data-sort="no" aria-pressed="false">${L("登船先后", "Boarding order")}</button>
         </div>
       </div>
       <div class="filter" hidden><span class="filter-text"></span><button type="button" class="filter-clear">${L("清除", "Clear")}</button></div>
+      <nav class="letters" aria-label="${L("按名字的首字母查看", "Browse by first letter")}" hidden></nav>
       <div class="roster">
-        <div class="roster-head" aria-hidden="true"><span>No.</span><span>${L("桨手", "Rower")}</span><span>${L("称号", "Title")}</span><span>${L("常停靠", "Main ports")}</span><span>${L("提交", "Commits")}</span></div>
-        <ol class="roster-list"></ol>
+        <div class="roster-head" aria-hidden="true"><span>No.</span><span>${L("桨手", "Rower")}</span><span>${L("称号", "Title")}</span><span>${L("常停靠", "Main ports")}</span></div>
+        <div class="roster-groups"></div>
         <p class="roster-empty" hidden>${L("没有找到，也许 TA 还在来的路上。", "No one found. Perhaps they are still on their way.")}</p>
         <button class="btn btn-ghost more" type="button" hidden></button>
       </div>
+      <p class="roster-note">${L(`名册按名字的字母顺序排列，中文名按拼音首字母归类，不分先后高低。不想出现在这里，或者卡片有误？<a href="${REMOVAL()}">提一个 issue</a>，下次构建时处理。`,
+        `The roster runs by name, A to Z (Chinese names under the first letter of their pinyin), and ranks no one. Don't want a card here, or is yours wrong? <a href="${REMOVAL()}">Open an issue</a> and the next build will take care of it.`)}</p>
     </div>
   </section>
 </main>
@@ -790,7 +821,7 @@ for (const c of cards) {
   writeFileSync(join(dir, "card.json"), JSON.stringify(c));
   writeFileSync(join(dir, "commits.txt"), manifests.get(c));
 }
-const roster = cards.map((c) => [c.id, c.login, c.gh, c.name, c.no, c.pic, c.role.zh, c.role.en, c.role.key, c.c, c.since, c.last, c.ports.slice(0, 3).map((p) => p[0]), c.ports.map((p) => p[0])]);
+const roster = cards.map((c) => [c.id, c.login, c.gh, c.name, c.no, c.pic, c.role.zh, c.role.en, c.role.key, c.c, c.since, c.last, c.ports.slice(0, 3).map((p) => p[0]), c.ports.map((p) => p[0]), c.letter, c.az]);
 writeFileSync(join(OUT, "data", "roster.json"), JSON.stringify(roster));
 writeFileSync(join(OUT, "data", "chart.json"), JSON.stringify(chart));
 // the pages, once per language
