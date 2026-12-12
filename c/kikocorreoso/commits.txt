@@ -1,0 +1,1 @@
+PaddleOCR 0934cbbe06fb2e666508c5de1611fb1828db19ab

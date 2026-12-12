@@ -1,0 +1,2 @@
+PaddleNLP b1807db9bb68289de8b8c900ebb7e51675b0ebcc
+PaddleHub 842dfe4ba3eede64ddfa48f7aa0dae4c4979021a

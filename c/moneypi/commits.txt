@@ -1,0 +1,3 @@
+PaddleSlim 3eee512e7fdb2ffabdce5cc2faa396bc1211ec9d
+PaddleSlim bde51fdef5371673360bd9e0091a37128c5fbb7a
+PaddleDetection 5e02a81af77a9a4ecd1e394430c4396b48bc76fd

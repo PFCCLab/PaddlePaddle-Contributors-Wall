@@ -1,0 +1,3 @@
+PaddleOCR f7224e46ac8c329a684120da0ad8f89866e8134a
+Paddle-Lite 9831a2206a30dbc6a810a4d998ea795da448aab0
+Paddle-Lite 1a12ea875b7aaaeaba17afe4ee731ad14246ba81

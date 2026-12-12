@@ -1,0 +1,2 @@
+PaddleOCR 44e17bae0a9562fff5d835f07dfad9537bef7866
+PaddleOCR dc34f9b45a4bab368cdbbaaf588bbdce2d5ff00b

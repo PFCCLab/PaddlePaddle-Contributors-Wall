@@ -1,0 +1,3 @@
+PaddleCustomDevice 6dc996ff34c4c8fe46a8f46038098faddacf2ace
+PaddleCustomDevice 62340bdc20287cba9bac81477cf6af3742066b88
+PaddleSeg 696b0bc6da16e97cde8e3c5017ef4e3caff4b0ee

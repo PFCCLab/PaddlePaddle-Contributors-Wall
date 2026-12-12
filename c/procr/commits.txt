@@ -1,0 +1,4 @@
+Paddle 3a0558339d1c1d5588eb1f3f825bdf766735a0e1
+PaddleClas 5b01de1e577949b08006dded55d12b17bb7df635
+PaddleDetection bf26cfe1d11e2e66f09b331dde8613e20fa437b1
+PaddleClas da5385c88540aef7bb3f12de47cce645fd65172c

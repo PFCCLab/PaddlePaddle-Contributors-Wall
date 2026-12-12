@@ -1,0 +1,4 @@
+# published as is: built by .github/workflows/deploy.yml on main
+[build]
+  publish = "."
+  command = "echo published as built"

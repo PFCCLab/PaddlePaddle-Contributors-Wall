@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>没有这张卡 · Page not found</title>
+<meta name="robots" content="noindex">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.7 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:rgba(0,0,0,.85);background:#f7f8fc}main{max-width:32em;padding:32px;text-align:center}h1,h2{font-size:26px;margin:0 0 8px}hr{border:0;border-top:1px solid #dfe2ee;margin:28px auto;width:60%}a{color:#2932e1;text-underline-offset:3px}a:focus-visible{outline:2px solid #2932e1;outline-offset:2px}</style>
+</head>
+<body>
+<main>
+<h1>这里没有这张卡</h1>
+<p>也许地址拼错了，也许 TA 还在来的路上。</p>
+<p><a id="home" href="/">回到贡献者首页</a></p>
+<hr>
+<div lang="en">
+<h2>There is no card here</h2>
+<p>The address may be mistyped, or they may still be on their way.</p>
+<p><a id="home-en" href="/en/">Back to the contributors</a></p>
+</div>
+</main>
+<script>(()=>{const base="/";const p=location.pathname;const i=p.search(/\/(en\/)?c\//);const root=base||(i>=0?p.slice(0,i+1):"/");document.getElementById("home").href=root;document.getElementById("home-en").href=root+"en/";})();</script>
+</body>
+</html>

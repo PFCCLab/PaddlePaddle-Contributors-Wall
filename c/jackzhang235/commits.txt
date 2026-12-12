@@ -1,0 +1,3 @@
+Paddle-Lite 181af56cbed74404d4912a785dc97f0f67b0988e
+Paddle-Lite dc481d49d4877b6c7f9f9657c1c0cfe1eb4ca8b2
+Paddle-Lite 40f6a4d5f67426726b8bda7e4d5b337bfd249fee
