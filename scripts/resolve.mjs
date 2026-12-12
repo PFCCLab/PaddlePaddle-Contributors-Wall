@@ -28,7 +28,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CACHE = join(ROOT, ".cache");
-const SRC = process.argv[2] || "/private/tmp/paddle-src";
+const SRC = process.argv[2] || join(CACHE, "src");
 const ORG = "PaddlePaddle";
 const D = JSON.parse(readFileSync(join(CACHE, "data.json"), "utf8"));
 // repositories are keyed "Name" in PaddlePaddle and "Org/Name" elsewhere
@@ -87,6 +87,18 @@ const agree = (as, bs) => as.some((a) => bs.some((b) => a === b || (a.length >= 
 // logins by name
 const PRS = join(CACHE, "prs.json");
 const prs = existsSync(PRS) ? JSON.parse(readFileSync(PRS, "utf8")) : {};
+// what was learned about a repository goes when the repository does (deleted,
+// made private or turned into a fork: fetch.mjs no longer lists it): its pull
+// requests' authors and titles, and its name wherever a login was found in it
+{
+  const known = new Set(D.repos.map((r) => r.key)), gone = new Set();
+  for (const k of Object.keys(prs)) { const m = k.match(/^(.+)#\d+$/); if (m && !known.has(m[1])) { gone.add(m[1]); delete prs[k]; } }
+  if (gone.size) {
+    for (const k of Object.keys(prs)) if (k.startsWith("@@") && Array.isArray(prs[k]?.[1])) prs[k][1] = prs[k][1].filter((r) => !gone.has(r));
+    writeFileSync(PRS, JSON.stringify(prs));
+    console.log(`forgot what was cached about ${[...gone].join(", ")}: no longer public repositories here`);
+  }
+}
 
 // ------------------------------------------------------------------ renamed
 // A noreply address ("123+login@users.noreply.github.com") names its account

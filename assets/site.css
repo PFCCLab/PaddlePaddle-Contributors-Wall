@@ -159,9 +159,8 @@ button { font: inherit; }
 .filter[hidden] { display: none; }
 .filter-clear { margin-left: auto; border: 0; background: none; color: var(--accent); cursor: pointer; }
 .roster { border-top: 1px solid var(--line); }
-.roster-head, .roster-list a { display: grid; grid-template-columns: 76px minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(0, 1.3fr) 80px; gap: 16px; align-items: center; }
+.roster-head, .roster-list a { display: grid; grid-template-columns: 76px minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(0, 1.3fr); gap: 16px; align-items: center; }
 .roster-head { padding: 12px 8px; font-size: 12.5px; color: var(--fg-3); border-bottom: 1px solid var(--line); }
-.roster-head span:last-child, .roster-list .c { text-align: right; }
 .roster-list { margin: 0; padding: 0; list-style: none; }
 .roster-list a { padding: 11px 8px; border-bottom: 1px solid var(--line); color: var(--fg); }
 .roster-list a:hover { background: var(--bg-2); text-decoration: none; }
@@ -174,12 +173,19 @@ button { font: inherit; }
 .roster-list .role { font-size: 13.5px; color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .roster-list .pl { display: flex; gap: 6px; overflow: hidden; }
 .roster-list .pl code { font-size: 11.5px; white-space: nowrap; }
-.roster-list .c { font: 600 14px var(--mono); }
+.letters { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 16px; }
+.letters[hidden] { display: none; }
+.letters button { min-width: 32px; height: 32px; padding: 0 9px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); color: var(--fg-2); font: 600 13px var(--mono); cursor: pointer; }
+.letters button:hover { border-color: var(--accent); color: var(--fg); }
+.letters button[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
+.roster-groups .letter { margin: 0; padding: 22px 8px 8px; font: 600 20px/1 var(--mono); color: var(--accent); border-bottom: 1px solid var(--line); }
+.roster-note { margin: 22px 0 0; font-size: 13.5px; color: var(--fg-2); }
+.roster-note a { text-decoration: underline; text-underline-offset: 3px; }
 .roster-empty { padding: 40px 0; text-align: center; color: var(--fg-3); }
 .roster .more { margin: 24px auto 0; display: flex; }
 @media (max-width: 760px) {
   .roster-head { display: none; }
-  .roster-list a { grid-template-columns: 56px minmax(0, 1fr) 64px; }
+  .roster-list a { grid-template-columns: 56px minmax(0, 1fr); }
   .roster-list .role, .roster-list .pl { display: none; }
 }
 

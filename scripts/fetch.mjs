@@ -3,6 +3,7 @@
 // GitHub account.
 //
 //   node scripts/fetch.mjs [srcDir]      -> .cache/data.json
+//   (srcDir holds the clones; .cache/src unless given)
 //
 // Repositories are cloned bare with --filter=tree:0 (commits only, no trees
 // or blobs: all of Paddle's history fits in ~40 MB), so reading 180k commits
@@ -12,13 +13,13 @@
 //
 // Needs `gh` signed in (its token is read with `gh auth token`).
 import { execFileSync, execSync } from "node:child_process";
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CACHE = join(ROOT, ".cache");
-const SRC = process.argv[2] || "/private/tmp/paddle-src";
+const SRC = process.argv[2] || join(CACHE, "src");
 // PaddlePaddle repositories keep their bare name as their key ("Paddle");
 // others are keyed with their organisation ("PFCCLab/Starter").
 const ORGS = ["PaddlePaddle", "PFCCLab"];
@@ -75,6 +76,22 @@ for (const org of ORGS) {
   }
 }
 console.log(`${repos.length} repositories in ${ORGS.join(", ")}`);
+if (!repos.length) throw new Error("GitHub listed no repositories");
+
+// A repository that has been deleted, made private or turned into a fork is
+// no longer in the list above, and nothing of it may stay on the site. The
+// clones are kept from run to run, so remove every clone the list does not
+// account for; its commits then cannot come back by any path. (What was
+// learned about its pull requests goes too: see resolve.mjs.)
+{
+  const keep = new Set(repos.map((r) => dirOf(r)));
+  for (const d of readdirSync(SRC)) {
+    const dir = join(SRC, d);
+    if (!d.endsWith(".git") || keep.has(dir)) continue;
+    rmSync(dir, { recursive: true, force: true });
+    console.log(`  removed the clone of ${d.slice(0, -4).replace("__", "/")}: it is no longer a public repository here`);
+  }
+}
 
 // ------------------------------------------------------------------- clone
 const git = (dir, ...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", maxBuffer: 1 << 30 });

@@ -86,7 +86,7 @@
   const byId = new Map();
   const crewCount = new Map(); // repo -> people
   fetch(D.data + "roster.json").then((r) => r.json()).then((list) => {
-    rows = list.map((r) => ({ id: r[0], login: r[1], gh: r[2], name: r[3], no: r[4], pic: r[5], zh: r[6], en: r[7], key: r[8], c: r[9], since: r[10], last: r[11], top: r[12], all: r[13] }));
+    rows = list.map((r) => ({ id: r[0], login: r[1], gh: r[2], name: r[3], no: r[4], pic: r[5], zh: r[6], en: r[7], key: r[8], c: r[9], since: r[10], last: r[11], top: r[12], all: r[13], letter: r[14], az: r[15] }));
     for (const r of rows) {
       byId.set(r.id, r);
       for (const ri of r.all) crewCount.set(ri, (crewCount.get(ri) || 0) + 1);
@@ -98,6 +98,7 @@
     seaCv.setAttribute("role", "img");
     seaCv.setAttribute("aria-label", L(`生态海图：${chart.repos.filter((q) => q.x != null).length} 个仓库是 ${Object.keys(chart.seas).length} 片海里的岛，岛越大提交越多。要按仓库筛选名册，请用名册上方的仓库选择框。`, `The chart: ${chart.repos.filter((q) => q.x != null).length} repositories as islands in ${Object.keys(chart.seas).length} seas; bigger islands, more commits. To filter the roster by repository, use the repository picker above the roster.`));
     buildPicker();
+    buildLetters();
     drawSea();
     renderRoster();
   });
@@ -264,20 +265,21 @@
   addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { drawCrew(); drawSea(); }, 150); });
 
   // ------------------------------------------------------------ roster
-  const list = $(".roster-list"), input = $(".search input"), empty = $(".roster-empty"), moreBtn = $(".roster .more"), fbar = $("#roster .filter");
-  let sort = "no", shownN = 80, repoFilter = -1;
+  const groups = $(".roster-groups"), input = $(".search input"), empty = $(".roster-empty"), moreBtn = $(".roster .more"), fbar = $("#roster .filter"), lnav = $(".letters");
+  // the roster runs by name, A to Z, unless asked for boarding order; it ranks no one
+  let sort = "az", shownN = 80, repoFilter = -1, letter = "";
   function filtered() {
     const q = input.value.trim().toLowerCase();
     let out = rows;
     if (repoFilter >= 0) out = out.filter((r) => r.all.includes(repoFilter));
+    if (letter) out = out.filter((r) => r.letter === letter);
     // a crew number ("1096", "01096", "No.1096", "#1096") finds that card
     // first; three or more digits also match handles and names holding them
     const num = q.match(/^(?:no\.?\s*|#)?0*(\d+)$/);
     const n = num ? Number(num[1]) : null;
     if (num) out = out.filter((r) => r.no === n || (num[1].length >= 3 && r.hay.includes(num[1])));
     else if (q) out = out.filter((r) => r.hay.includes(q));
-    const s = sort === "no" ? (a, b) => a.no - b.no : sort === "c" ? (a, b) => b.c - a.c || a.no - b.no : (a, b) => b.last - a.last || a.no - b.no;
-    const sorted = [...out].sort(s);
+    const sorted = [...out].sort(sort === "no" ? (a, b) => a.no - b.no : (a, b) => a.az - b.az);
     if (n != null) { const i = sorted.findIndex((r) => r.no === n); if (i > 0) sorted.unshift(sorted.splice(i, 1)[0]); }
     return sorted;
   }
@@ -286,7 +288,7 @@
   function buildPicker() {
     const label = document.createElement("label");
     label.className = "repo-pick";
-    const opts = chart.repos.map((q, i) => [i, q.name, crewCount.get(i) || 0]).filter((o) => o[2]).sort((a, b) => b[2] - a[2]);
+    const opts = chart.repos.map((q, i) => [i, q.name, crewCount.get(i) || 0]).filter((o) => o[2]).sort((a, b) => a[1].localeCompare(b[1], "en", { sensitivity: "base" }));
     label.innerHTML = `<span class="sr-only">${L("按仓库筛选名册", "Filter the roster by repository")}</span><select><option value="-1">${L("全部仓库", "All repositories")}</option>${opts.map(([i, n, k]) => `<option value="${i}">${esc(n)}${L(`（${num(k)} 人）`, ` (${num(k)})`)}</option>`).join("")}</select>`;
     $(".roster-bar").insertBefore(label, $(".roster-bar .tabs"));
     picker = $("select", label);
@@ -299,10 +301,17 @@
     if (!keep) say(L(`找到 ${num(out.length)} 位桨手`, `${num(out.length)} rower${out.length === 1 ? "" : "s"} found`));
     fbar.hidden = repoFilter < 0;
     if (repoFilter >= 0) $(".filter-text", fbar).textContent = L(`在 ${chart.repos[repoFilter].name} 停靠过的 ${num(out.length)} 位桨手`, `${num(out.length)} rower${out.length === 1 ? "" : "s"} who docked at ${chart.repos[repoFilter].name}`);
-    list.innerHTML = out.slice(0, shownN).map((r) => {
+    const row = (r) => {
       const img = r.pic ? `<img src="${esc(r.pic.replace(/s=240/, "s=64"))}" alt="" loading="lazy">` : `<span class="ph">${esc([...r.name][0].toUpperCase())}</span>`;
-      return `<li><a href="c/${esc(r.id)}/"><span class="no">${pad(r.no, 5)}</span><span class="who">${img}<span class="nm"><b>${esc(r.name)}</b><span>${r.gh ? "@" + esc(r.login) : L("无 GitHub 账号", "No GitHub account")}</span></span></span><span class="role">${esc(L(r.zh, r.en))}</span><span class="pl">${r.top.map((ri) => `<code>${esc(chart.repos[ri].name)}</code>`).join("")}</span><span class="c">${num(r.c)}</span></a></li>`;
-    }).join("");
+      return `<li><a href="c/${esc(r.id)}/"><span class="no">${pad(r.no, 5)}</span><span class="who">${img}<span class="nm"><b>${esc(r.name)}</b><span>${r.gh ? "@" + esc(r.login) : L("无 GitHub 账号", "No GitHub account")}</span></span></span><span class="role">${esc(L(r.zh, r.en))}</span><span class="pl">${r.top.map((ri) => `<code>${esc(chart.repos[ri].name)}</code>`).join("")}</span></a></li>`;
+    };
+    const shown = out.slice(0, shownN);
+    if (sort === "az") {
+      // one list under each letter, so the letters are headings a screen reader can walk
+      const runs = [];
+      for (const r of shown) { const last = runs[runs.length - 1]; if (last && last[0] === r.letter) last[1].push(r); else runs.push([r.letter, [r]]); }
+      groups.innerHTML = runs.map(([l, rs]) => `<h3 class="letter">${l === "#" ? L("其他", "Other") : l}</h3><ol class="roster-list">${rs.map(row).join("")}</ol>`).join("");
+    } else groups.innerHTML = shown.length ? `<ol class="roster-list">${shown.map(row).join("")}</ol>` : "";
     empty.hidden = out.length > 0;
     moreBtn.hidden = out.length <= shownN;
     moreBtn.textContent = L(`再看 ${num(Math.min(200, out.length - shownN))} 位（共 ${num(out.length)}）`, `Show ${num(Math.min(200, out.length - shownN))} more (${num(out.length)} in all)`);
@@ -310,7 +319,24 @@
   moreBtn.addEventListener("click", () => { shownN += 200; renderRoster(true); });
   let it = 0;
   input.addEventListener("input", () => { clearTimeout(it); it = setTimeout(() => renderRoster(), 90); });
-  addEventListener("keydown", (e) => { if (e.key === "/" && document.activeElement !== input) { e.preventDefault(); input.focus(); } });
+  // Ctrl or ⌘ with K goes to the search box; a single key would get in the way of speech input
+  const kbd = $(".search kbd"); if (kbd && /Mac|iPhone|iPad/.test(navigator.platform)) kbd.textContent = "⌘K";
+  addEventListener("keydown", (e) => { if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") { e.preventDefault(); input.focus(); input.select(); } });
+  // a button for every first letter there is; pressing one again shows everyone
+  function buildLetters() {
+    const have = new Set(rows.map((r) => r.letter)), all = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].filter((l) => have.has(l)).concat(have.has("#") ? ["#"] : []);
+    lnav.innerHTML = `<button type="button" data-letter="" aria-pressed="true">${L("全部", "All")}</button>` + all.map((l) => `<button type="button" data-letter="${l}" aria-pressed="false"${l === "#" ? ` aria-label="${L("其他：不以字母或汉字开头的名字", "Other: names that start with neither a letter nor a Chinese character")}"` : ""}>${l}</button>`).join("");
+    lnav.hidden = false;
+    lnav.addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      letter = b.dataset.letter === letter ? "" : b.dataset.letter;
+      for (const t of lnav.querySelectorAll("button")) t.setAttribute("aria-pressed", String(t.dataset.letter === letter));
+      renderRoster();
+    });
+  }
+  // the hero's first button draws someone afresh each time; without the roster it keeps the build's own draw
+  const draw = $("#draw");
+  if (draw) draw.addEventListener("click", (e) => { if (!rows.length) return; e.preventDefault(); location.href = `c/${rows[Math.floor(Math.random() * rows.length)].id}/`; });
   $(".tabs").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     sort = b.dataset.sort;
