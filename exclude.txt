@@ -1,3 +1,7 @@
+# 不想有桨手证的人。一行一个：GitHub 账号，或者卡片的 id（卡片地址 /c/<id>/
+# 的最后一段）。以 # 开头的是备注。下一次构建就不再生成这张卡；其他人的编号
+# 和地址都不变。
+#
 # People who asked not to have a crew card. One per line: a GitHub login, or
 # the card's id (the last part of its address, /c/<id>/). Lines starting with #
 # are notes. They are left out at the next build; everyone else keeps their

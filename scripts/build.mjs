@@ -40,9 +40,9 @@ const SEAS = {
 };
 const CAPTAIN = ["远洋船长", "Ocean Captain"];
 const SEA_OF = {
-  core: "Paddle CINN PaddleSOT hapi PaddleCustomDevice Paddle-iluvatar Paddle-Metax paddle_musa HALOps FlashMask PaddleAPEX PaDiff GraphNet PassNet TST any paddle_upgrade_tool",
+  core: "Paddle CINN PaddleSOT hapi PaddleCustomDevice Paddle-iluvatar Paddle-Metax paddle_musa HALOps PaddleAPEX PaDiff GraphNet PassNet TST any paddle_upgrade_tool",
   vision: "PaddleOCR PaddleDetection PaddleClas PaddleSeg PaddleVideo PaddleGAN PaddleYOLO Paddle3D PaddleRS PaddleDepth VIMER PASSL PLSC FlyCV VisionTools PaddleSports EasyData",
-  nlp: "PaddleNLP PaddleFormers ERNIE ERNIE-SDK PaddleMIX PaddleFleetX RocketQA Knover PALM VHA",
+  nlp: "PaddleNLP PaddleFormers ERNIE ERNIE-SDK PaddleMIX PaddleFleetX RocketQA Knover PALM",
   speech: "PaddleSpeech Parakeet",
   deploy: "Paddle-Lite FastDeploy Serving Paddle2ONNX X2Paddle Paddle.js Paddle-Lite-Demo Paddle-Inference-Demo Anakin Mobile LiteKit PaddleCloud PaddleFlow",
   science: "PaddleScience PaddleHelix Quantum PaddleSpatial PaddleCFD PaddleMaterials PaddleTS",
@@ -307,6 +307,40 @@ for (const c of [...cards].sort((a, b) => b.gh - a.gh || a.no - b.no)) {
   c.id = id;
   ids.set(id, c);
 }
+// A number, once published, stays with its person. Each build reads the
+// numbers the live site has given out (data/numbers.json; a site published
+// before that file existed has them in data/roster.json), keeps every one, and
+// gives new arrivals the numbers that follow, in boarding order. Without this,
+// a late-merged old commit, or a repository deleted upstream, would shift
+// everyone after it by one. A number whose person is gone is never used again.
+const LIVE = (process.env.SITE_URL || "https://contributors.pfcc.blog").replace(/\/+$/, "");
+async function publishedNumbers() {
+  const get = async (path) => {
+    const r = await fetch(`${LIVE}/${path}`, { signal: AbortSignal.timeout(30000) });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`${path} answered ${r.status}`);
+    return r.json();
+  };
+  const table = await get("data/numbers.json");
+  if (table) return table;
+  const before = await get("data/roster.json");
+  return before ? { next: Math.max(...before.map((r) => r[4])) + 1, ids: Object.fromEntries(before.map((r) => [r[0], r[4]])) } : null;
+}
+let nextNumber = cards.length + 1;
+if (process.env.NUMBERS !== "fresh") {
+  let table = null;
+  try { table = await publishedNumbers(); } catch (e) {
+    // in CI a build that cannot see the published numbers must not go out
+    if (process.env.CI) throw new Error(`could not read the numbers published at ${LIVE} (${e.message}); stopping, so that no one is renumbered`);
+    console.warn(`  could not read the numbers published at ${LIVE} (${e.message}); numbering afresh for this local build`);
+  }
+  if (table) {
+    let kept = 0; nextNumber = table.next;
+    for (const c of cards) { if (Object.hasOwn(table.ids, c.id)) { c.no = table.ids[c.id]; kept++; } else c.no = nextNumber++; }
+    cards.sort((a, b) => a.no - b.no);
+    console.log(`  numbers: ${kept} kept as published at ${LIVE}; ${cards.length - kept} new, from No.${table.next}`);
+  }
+}
 // people who asked not to have a card (exclude.txt: a GitHub login or a card
 // id on each line). They leave after the numbering, so everyone else keeps
 // their number and their address
@@ -517,7 +551,7 @@ const STAGE = () => {
 
 // the crew in boarding order: the one before, the roster, the one after
 function pager(c) {
-  const prev = cards[c.no - 2], next = cards[c.no];
+  const at = cards.indexOf(c), prev = cards[at - 1], next = cards[at + 1];
   // the visible words are the link's whole name, so voice control can say them
   const link = (o, rel, words) => `<a class="pg pg-${rel}" rel="${rel}" href="../${esc(o.id)}/"><span class="pg-arrow" aria-hidden="true">${rel === "prev" ? "←" : "→"}</span><span class="pg-who"><i>${words} · No.${pad(o.no)}</i> <b>${esc(o.name)}</b></span></a>`;
   return `<nav class="pager" aria-label="${L("按登船顺序翻看", "Walk the crew in boarding order")}">
@@ -823,6 +857,8 @@ for (const c of cards) {
 }
 const roster = cards.map((c) => [c.id, c.login, c.gh, c.name, c.no, c.pic, c.role.zh, c.role.en, c.role.key, c.c, c.since, c.last, c.ports.slice(0, 3).map((p) => p[0]), c.ports.map((p) => p[0]), c.letter, c.az]);
 writeFileSync(join(OUT, "data", "roster.json"), JSON.stringify(roster));
+// the numbers given out so far, for the next build to keep (see publishedNumbers)
+writeFileSync(join(OUT, "data", "numbers.json"), JSON.stringify({ next: nextNumber, ids: Object.fromEntries(cards.map((c) => [c.id, c.no])) }));
 writeFileSync(join(OUT, "data", "chart.json"), JSON.stringify(chart));
 // the pages, once per language
 for (LANG of ["zh", "en"]) {

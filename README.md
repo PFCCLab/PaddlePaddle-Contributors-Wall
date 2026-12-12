@@ -1,4 +1,8 @@
+**简体中文** | [English](README.en.md)
+
 # 众人划桨开大船 · 飞桨贡献者墙
+
+网站：<https://contributors.pfcc.blog>（[English](https://contributors.pfcc.blog/en/)）
 
 给在 [PaddlePaddle](https://github.com/PaddlePaddle) 与 [PFCCLab](https://github.com/PFCCLab) 两个组织里留下过提交的每一个人，按登船先后编号，各发一张可以翻面的船员证；首页是全体桨手拼成的飞桨标识、全生态海图和可检索的名册。
 
@@ -47,6 +51,8 @@
 - 飞桨公开历史从 2016-08-29 开始，更早的是随第三方代码导入的历史，不计。
 - PFCCLab 里有些仓库带着搬进来的上游历史，比如 Open3D 和 PyTorch 扩展库的移植：如果建仓前的提交占一半以上，且最早一条早于建仓半年以上，就只计建仓之后的提交。PaddlePaddle 自家仓库不套用这条规则（PaddleHub 在 2025 年重建过，但整段历史都是飞桨同学的）。
 - 机器人和占位身份（`root`、`you@example.com` 等）不计。
+- 仓库被删除、转为私有或变成 fork 之后，下一次构建就不再计入：它的提交从所有卡片上消失，缓存里的克隆和 PR 记录也一并删除。
+- 编号一经发布就不再变动。每次构建先读线上站点已经发出的编号（`data/numbers.json`），原样保留，新来的人按登船先后接着往后排；人不在了，编号也不再给别人。读不到线上的编号时，CI 会直接停止，不会发布一份重新编号的站点。本地想忽略线上编号重新排，可以设 `NUMBERS=fresh`。
 - 站点上不出现任何邮箱：用邮箱当名字的只保留 @ 前的部分，提交标题里的邮箱打码。
 
 ### 名册的顺序，和不想出现在这里的人
@@ -60,7 +66,7 @@
 需要 Node 22，以及已登录的 `gh`（脚本用 `gh auth token`，也可以设 `GITHUB_TOKEN` 环境变量）。
 
 ```bash
-node scripts/fetch.mjs        # 克隆或更新到 /private/tmp/paddle-src，写 .cache/data.json
+node scripts/fetch.mjs        # 克隆或更新到 .cache/src，写 .cache/data.json
 node scripts/resolve.mjs      # 写 .cache/aliases.json
 node scripts/build.mjs        # 生成 dist/
 ```
